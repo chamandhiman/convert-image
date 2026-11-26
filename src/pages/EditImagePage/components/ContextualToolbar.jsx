@@ -1,4 +1,6 @@
 import { useRef } from 'react';
+import { buildStopsCss } from './GradientEditorWindow';
+import { GradientToolIcon } from './LeftToolPanel';
 import {
   MousePointer,
   Crop as CropIcon,
@@ -37,13 +39,19 @@ import {
   Lasso,
   PenTool,
   Bandage,
+  Pipette,
   Trash2,
   Layers,
   SquareDashed,
   CircleDashed,
   Spline,
   ChevronDown,
+  Maximize2,
+  Link2,
+  Link2Off,
 } from 'lucide-react';
+import { BLEND_MODE_GROUPS } from '../utils/layerEffectsCompositor';
+import { SearchableFontSelect } from './SearchableFontSelect';
 import styles from './ContextualToolbar.module.css';
 
 const SHAPE_PALETTE_ITEMS = [
@@ -70,20 +78,7 @@ const SHAPE_OPTIONS = [
   { id: 'polygon', label: 'Polygon' },
 ];
 
-const BLEND_MODES = [
-  { id: 'normal', label: 'Normal' },
-  { id: 'dissolve', label: 'Dissolve' },
-  { id: 'darken', label: 'Darken' },
-  { id: 'multiply', label: 'Multiply' },
-  { id: 'color-burn', label: 'Color Burn' },
-  { id: 'lighten', label: 'Lighten' },
-  { id: 'screen', label: 'Screen' },
-  { id: 'color-dodge', label: 'Color Dodge' },
-  { id: 'overlay', label: 'Overlay' },
-  { id: 'soft-light', label: 'Soft Light' },
-  { id: 'hard-light', label: 'Hard Light' },
-  { id: 'difference', label: 'Difference' },
-];
+
 
 const CROP_RATIOS = [
   { id: 'free', label: 'Freeform' },
@@ -207,6 +202,8 @@ export function ContextualToolbar({
   onDistributeLayers,
   onMergeLayers,
   onDeleteSelectedLayers,
+  marqueeSelectionMode = 'intersect',
+  onMarqueeSelectionModeChange,
   // Selection Tools props
   activeSelection = null,
   selectionFeather = 0,
@@ -220,9 +217,9 @@ export function ContextualToolbar({
   onConvertSelectionToMask,
   // Pen Tool props
   penPath = null,
-  penFillColor = '#7C3AED',
+  penFillColor = '#ffffff',
   onPenFillColorChange,
-  penStrokeColor = '#7C3AED',
+  penStrokeColor = '#ffffff',
   onPenStrokeColorChange,
   penStrokeWidth = 2,
   onPenStrokeWidthChange,
@@ -240,6 +237,10 @@ export function ContextualToolbar({
   hasPatchSelection = false,
   onApplyPatch,
   onCancelPatch,
+  // Free Transform props
+  activeTransformMode = null,
+  onCommitTransform,
+  onCancelTransform,
   // Crop props
   cropPreset = 'free',
   onSelectCropPreset,
@@ -279,7 +280,7 @@ export function ContextualToolbar({
     fontWeight: 'normal',
     fontStyle: 'normal',
     underline: false,
-    color: '#1e293b',
+    color: '#000000',
     align: 'left',
     lineHeight: 1.2,
     letterSpacing: 0,
@@ -291,19 +292,74 @@ export function ContextualToolbar({
   // Shapes props
   activeShapeType = 'rect',
   onSelectShapeType,
-  foregroundColor = '#7C3AED',
+  foregroundColor = '#ffffff',
   onForegroundColorChange,
   backgroundColor = '#FFFFFF',
   onBackgroundColorChange,
   onSwapColors,
-  // Brush & Eraser props
+  // Brush, Pencil, Color Replacement & Eraser props
   brushSize = 36,
   onBrushSizeChange,
   brushHardness = 80,
   onBrushHardnessChange,
   brushOpacity = 100,
   onBrushOpacityChange,
+  brushFlow = 100,
+  onBrushFlowChange,
+  brushBlendMode = 'normal',
+  onBrushBlendModeChange,
+  pencilSize = 4,
+  onPencilSizeChange,
+  pencilOpacity = 100,
+  onPencilOpacityChange,
+  colorReplaceSize = 30,
+  onColorReplaceSizeChange,
+  colorReplaceHardness = 80,
+  onColorReplaceHardnessChange,
+  colorReplaceTolerance = 32,
+  onColorReplaceToleranceChange,
+  colorReplaceOpacity = 100,
+  onColorReplaceOpacityChange,
+  colorReplaceSampling = 'continuous',
+  onColorReplaceSamplingChange,
+  colorReplaceLimits = 'contiguous',
+  onColorReplaceLimitsChange,
+  // Eyedropper props
+  eyedropperSampleSize = 'point',
+  onEyedropperSampleSizeChange,
+  eyedropperSampleMode = 'all',
+  onEyedropperSampleModeChange,
+  // Spot Healing Brush props
+  spotHealSize = 24,
+  onSpotHealSizeChange,
+  spotHealHardness = 80,
+  onSpotHealHardnessChange,
+  spotHealMode = 'content-aware',
+  onSpotHealModeChange,
+  spotHealSampleAllLayers = false,
+  onSpotHealSampleAllLayersChange,
+  spotHealSpacing = 25,
+  onSpotHealSpacingChange,
   onClearEraser,
+  // Gradient Tool props
+  gradientState = {
+    presetId: 'purple-pink',
+    stops: [
+      { id: 'stop-0', offset: 0, color: '#ffffff' },
+      { id: 'stop-1', offset: 1, color: '#ec4899' },
+    ],
+    type: 'linear',
+    angle: 90,
+    reverse: false,
+    dither: true,
+    opacity: 100,
+  },
+  onGradientChange,
+  onToggleGradientEditor,
+  isGradientEditorOpen = false,
+  // Text commit / cancel (Photoshop style)
+  onCommitText,
+  onCancelText,
 }) {
   const fillColorRef = useRef(null);
   const strokeColorRef = useRef(null);
@@ -351,15 +407,26 @@ export function ContextualToolbar({
   // Compute effective view according to priority waterfall:
   // Modal Tools -> Text Tool Active -> Multi-Layer Selection -> Shape Layer -> Text Layer -> Image Layer -> Shape Create -> Select Default
   let effectiveView = 'select-empty';
-  if (activeTool === 'crop') effectiveView = 'crop';
+  if (activeTransformMode) effectiveView = 'transform';
+  else if (activeTool === 'crop') effectiveView = 'crop';
   else if (activeTool === 'resize') effectiveView = 'resize';
   else if (activeTool === 'rotate') effectiveView = 'rotate';
   else if (activeTool === 'canvas') effectiveView = 'canvas';
-  else if (activeTool === 'brush' || activeTool === 'eraser') effectiveView = 'brush-eraser';
+  else if (
+    activeTool === 'brush' ||
+    activeTool === 'pencil' ||
+    activeTool === 'color-replacement' ||
+    activeTool === 'eraser'
+  ) {
+    effectiveView = 'brush-eraser';
+  }
   else if (activeTool === 'pen') effectiveView = 'pen';
   else if (activeTool === 'patch') effectiveView = 'patch';
+  else if (activeTool === 'eyedropper') effectiveView = 'eyedropper';
+  else if (activeTool === 'spot-healing') effectiveView = 'spot-healing';
+  else if (activeTool === 'gradient') effectiveView = 'gradient';
   else if (isSelectionTool) effectiveView = 'selection';
-  else if (activeTool === 'text') effectiveView = 'text';
+  else if (activeTool === 'text' || activeTool === 'text-vertical') effectiveView = 'text';
   else if (isMultiSelected) effectiveView = 'multi-layers';
   else if (isShapeLayer) effectiveView = 'shape';
   else if (isTextLayer) effectiveView = 'text';
@@ -411,8 +478,7 @@ export function ContextualToolbar({
   const handleTextUpdate = (changes) => {
     if (isTextLayer && onUpdateLayer) {
       onUpdateLayer(selectedLayer.id, changes, true);
-    }
-    if (onUpdateTextSettings) {
+    } else if (onUpdateTextSettings) {
       onUpdateTextSettings((prev) => ({ ...prev, ...changes }));
     }
   };
@@ -456,6 +522,161 @@ export function ContextualToolbar({
         className={`${styles.contextualScrollArea} ${effectiveView === 'text' ? styles.contextualScrollAreaText : ''
           }`}
       >
+        {/* ===================================================================
+            0. FREE TRANSFORM MODE (Ctrl + T)
+            =================================================================== */}
+        {effectiveView === 'transform' && (
+          <>
+            <div className={styles.toolBadge} data-testid="contextual-tool-badge">
+              <Maximize2 size={13} className={styles.toolBadgeIcon} />
+              <span>Free Transform</span>
+            </div>
+
+            <div className={styles.divider} />
+
+            {/* Position X & Y */}
+            <div className={styles.inputFieldGroup} title="Horizontal Position (X)">
+              <span className={styles.inputLabel}>X:</span>
+              <input
+                type="number"
+                className={styles.textInput}
+                value={Math.round(selectedLayer?.x ?? 0)}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  if (!isNaN(val) && onUpdateLayer && selectedLayer) {
+                    onUpdateLayer(selectedLayer.id, { x: val }, false);
+                  }
+                }}
+                data-testid="input-transform-x"
+                style={{ width: 44 }}
+              />
+              <span className={styles.inputSuffix}>px</span>
+            </div>
+
+            <div className={styles.inputFieldGroup} title="Vertical Position (Y)">
+              <span className={styles.inputLabel}>Y:</span>
+              <input
+                type="number"
+                className={styles.textInput}
+                value={Math.round(selectedLayer?.y ?? 0)}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  if (!isNaN(val) && onUpdateLayer && selectedLayer) {
+                    onUpdateLayer(selectedLayer.id, { y: val }, false);
+                  }
+                }}
+                data-testid="input-transform-y"
+                style={{ width: 44 }}
+              />
+              <span className={styles.inputSuffix}>px</span>
+            </div>
+
+            <div className={styles.divider} />
+
+            {/* Dimensions W & H */}
+            <div className={styles.inputFieldGroup} title="Width (W)">
+              <span className={styles.inputLabel}>W:</span>
+              <input
+                type="number"
+                className={styles.textInput}
+                value={Math.round(selectedLayer?.width ?? 100)}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  if (!isNaN(val) && val > 0 && onUpdateLayer && selectedLayer) {
+                    const updates = { width: val };
+                    if (lockAspectRatio && selectedLayer.width) {
+                      updates.height = Math.round(val * (selectedLayer.height / selectedLayer.width));
+                    }
+                    onUpdateLayer(selectedLayer.id, updates, false);
+                  }
+                }}
+                data-testid="input-transform-w"
+                style={{ width: 44 }}
+              />
+              <span className={styles.inputSuffix}>px</span>
+            </div>
+
+            {/* Aspect Ratio Lock Toggle */}
+            <button
+              type="button"
+              className={`${styles.iconBtn} ${lockAspectRatio ? styles.iconBtnActive : ''}`}
+              onClick={onToggleLockAspect}
+              title={lockAspectRatio ? 'Maintain Aspect Ratio (Locked)' : 'Unconstrained Aspect Ratio'}
+              data-testid="btn-toggle-transform-aspect"
+            >
+              {lockAspectRatio ? <Link2 size={13} /> : <Link2Off size={13} />}
+            </button>
+
+            <div className={styles.inputFieldGroup} title="Height (H)">
+              <span className={styles.inputLabel}>H:</span>
+              <input
+                type="number"
+                className={styles.textInput}
+                value={Math.round(selectedLayer?.height ?? 100)}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  if (!isNaN(val) && val > 0 && onUpdateLayer && selectedLayer) {
+                    const updates = { height: val };
+                    if (lockAspectRatio && selectedLayer.height) {
+                      updates.width = Math.round(val * (selectedLayer.width / selectedLayer.height));
+                    }
+                    onUpdateLayer(selectedLayer.id, updates, false);
+                  }
+                }}
+                data-testid="input-transform-h"
+                style={{ width: 44 }}
+              />
+              <span className={styles.inputSuffix}>px</span>
+            </div>
+
+            <div className={styles.divider} />
+
+            {/* Rotation Angle */}
+            <div className={styles.inputFieldGroup} title="Rotation Angle">
+              <span className={styles.inputLabel}>∠</span>
+              <input
+                type="number"
+                className={styles.textInput}
+                value={Math.round(selectedLayer?.rotation || 0)}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  if (!isNaN(val) && onUpdateLayer && selectedLayer) {
+                    onUpdateLayer(selectedLayer.id, { rotation: ((val % 360) + 360) % 360 }, false);
+                  }
+                }}
+                data-testid="input-transform-angle"
+                style={{ width: 38 }}
+              />
+              <span className={styles.inputSuffix}>°</span>
+            </div>
+
+            <div className={styles.divider} />
+
+            {/* Apply & Cancel Buttons */}
+            <button
+              type="button"
+              className={styles.actionBtnSuccess}
+              onClick={onCommitTransform}
+              title="Apply Transformation (Enter)"
+              data-testid="btn-apply-transform"
+            >
+              <Check size={12} />
+              <span>Apply</span>
+            </button>
+
+            <button
+              type="button"
+              className={styles.actionBtnCancel}
+              onClick={onCancelTransform}
+              title="Cancel Transformation (Escape)"
+              data-testid="btn-cancel-transform"
+            >
+              <X size={12} />
+              <span>Cancel</span>
+            </button>
+          </>
+        )}
+
         {/* ===================================================================
             1. MULTI-LAYER SELECTION MODE
             =================================================================== */}
@@ -611,7 +832,7 @@ export function ContextualToolbar({
                 className={styles.colorSwatchSquare}
                 style={{
                   backgroundColor:
-                    selectedLayer.fillColor === 'transparent' ? 'transparent' : selectedLayer.fillColor || '#7C3AED',
+                    selectedLayer.fillColor === 'transparent' ? 'transparent' : selectedLayer.fillColor || '#ffffff',
                   backgroundImage:
                     selectedLayer.fillColor === 'transparent'
                       ? 'linear-gradient(45deg, #cbd5e1 25%, transparent 25%), linear-gradient(-45deg, #cbd5e1 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #cbd5e1 75%), linear-gradient(-45deg, transparent 75%, #cbd5e1 75%)'
@@ -620,13 +841,13 @@ export function ContextualToolbar({
                 }}
               />
               <span className={styles.colorHexText}>
-                {selectedLayer.fillColor === 'transparent' ? 'None' : selectedLayer.fillColor || '#7C3AED'}
+                {selectedLayer.fillColor === 'transparent' ? 'None' : selectedLayer.fillColor || '#ffffff'}
               </span>
               <input
                 ref={shapeFillColorRef}
                 type="color"
                 value={
-                  selectedLayer.fillColor === 'transparent' ? '#ffffff' : selectedLayer.fillColor || '#7C3AED'
+                  selectedLayer.fillColor === 'transparent' ? '#ffffff' : selectedLayer.fillColor || '#ffffff'
                 }
                 onChange={(e) => onUpdateLayer?.(selectedLayer.id, { fillColor: e.target.value }, true)}
                 className={styles.hiddenColorInput}
@@ -640,7 +861,7 @@ export function ContextualToolbar({
               onClick={() =>
                 onUpdateLayer?.(
                   selectedLayer.id,
-                  { fillColor: selectedLayer.fillColor === 'transparent' ? (foregroundColor || '#7C3AED') : 'transparent' },
+                  { fillColor: selectedLayer.fillColor === 'transparent' ? (foregroundColor || '#ffffff') : 'transparent' },
                   true
                 )
               }
@@ -751,10 +972,14 @@ export function ContextualToolbar({
                 style={{ minWidth: '95px' }}
                 data-testid="select-shape-blend-mode"
               >
-                {BLEND_MODES.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.label}
-                  </option>
+                {BLEND_MODE_GROUPS.map((g) => (
+                  <optgroup key={g.group} label={g.group}>
+                    {g.modes.map((b) => (
+                      <option key={b.value} value={b.value}>
+                        {b.label}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </div>
@@ -873,21 +1098,12 @@ export function ContextualToolbar({
             </div>
 
             {/* 2. Font Family */}
-            <div className={styles.premiumSelectWrap} title="Font Family">
-              <select
+            <div title="Font Family">
+              <SearchableFontSelect
                 value={currentText.fontFamily || 'Poppins'}
-                onChange={(e) => handleTextUpdate({ fontFamily: e.target.value })}
-                className={styles.premiumSelect}
-                style={{ minWidth: '95px' }}
-                data-testid="select-text-font-family"
-              >
-                {FONT_FAMILIES.map((font) => (
-                  <option key={font} value={font}>
-                    {font}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={11} className={styles.premiumSelectChevron} aria-hidden="true" />
+                onChange={(font) => handleTextUpdate({ fontFamily: font })}
+                dataTestId="select-text-font-family"
+              />
             </div>
 
             {/* 3. Font Size */}
@@ -1013,14 +1229,14 @@ export function ContextualToolbar({
               <button
                 type="button"
                 className={styles.premiumColorSwatch}
-                style={{ backgroundColor: currentText.color || foregroundColor || '#7c3aed' }}
+                style={{ backgroundColor: currentText.color || '#000000' }}
                 onClick={() => textColorRef.current?.click()}
                 aria-label="Change text color"
               />
               <input
                 ref={textColorRef}
                 type="color"
-                value={currentText.color || foregroundColor || '#7c3aed'}
+                value={currentText.color || '#000000'}
                 onChange={(e) => handleTextUpdate({ color: e.target.value })}
                 className={styles.hiddenColorInput}
                 data-testid="input-text-color"
@@ -1124,6 +1340,41 @@ export function ContextualToolbar({
                 <ChevronDown size={11} className={styles.premiumSelectChevron} aria-hidden="true" />
               </div>
             </div>
+
+            {/* 9. Commit & Cancel Actions (Photoshop Style) */}
+            {(onCommitText || onCancelText) && (
+              <>
+                <div className={styles.pillDivider} aria-hidden="true" />
+                <div className={styles.premiumBtnGroup} aria-label="Commit or Cancel Text Editing">
+                  {onCancelText && (
+                    <button
+                      type="button"
+                      className={styles.actionBtnCancel}
+                      onClick={onCancelText}
+                      title="Cancel text editing (Esc)"
+                      aria-label="Cancel text editing"
+                      data-testid="btn-text-cancel"
+                      style={{ height: '22px', padding: '0 6px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                  {onCommitText && (
+                    <button
+                      type="button"
+                      className={styles.actionBtnSuccess}
+                      onClick={onCommitText}
+                      title="Commit text editing (Enter)"
+                      aria-label="Commit text editing"
+                      data-testid="btn-text-commit"
+                      style={{ height: '22px', padding: '0 6px', fontSize: '11px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <Check size={12} />
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -1245,10 +1496,14 @@ export function ContextualToolbar({
                 style={{ minWidth: '95px' }}
                 data-testid="select-image-blend-mode"
               >
-                {BLEND_MODES.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.label}
-                  </option>
+                {BLEND_MODE_GROUPS.map((g) => (
+                  <optgroup key={g.group} label={g.group}>
+                    {g.modes.map((b) => (
+                      <option key={b.value} value={b.value}>
+                        {b.label}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </div>
@@ -1349,7 +1604,7 @@ export function ContextualToolbar({
               <MousePointer size={13} className={styles.toolBadgeIcon} />
               <span>Select</span>
             </div>
-            <span className={styles.emptyNotice}>Select an object on the canvas or a layer to adjust properties</span>
+            <span className={styles.emptyNotice}>Drag marquee to select multiple objects (Shift: add)</span>
           </>
         )}
 
@@ -1494,7 +1749,7 @@ export function ContextualToolbar({
                   backgroundColor:
                     (selectedLayer?.type === 'shape' ? selectedLayer.fillColor : penFillColor) === 'transparent'
                       ? 'transparent'
-                      : (selectedLayer?.type === 'shape' ? selectedLayer.fillColor : penFillColor) || '#7C3AED',
+                      : (selectedLayer?.type === 'shape' ? selectedLayer.fillColor : penFillColor) || '#ffffff',
                   backgroundImage:
                     (selectedLayer?.type === 'shape' ? selectedLayer.fillColor : penFillColor) === 'transparent'
                       ? 'linear-gradient(45deg, #cbd5e1 25%, transparent 25%), linear-gradient(-45deg, #cbd5e1 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #cbd5e1 75%), linear-gradient(-45deg, transparent 75%, #cbd5e1 75%)'
@@ -1508,8 +1763,8 @@ export function ContextualToolbar({
                 type="color"
                 value={
                   (selectedLayer?.type === 'shape' ? selectedLayer.fillColor : penFillColor) === 'transparent'
-                    ? '#7C3AED'
-                    : (selectedLayer?.type === 'shape' ? selectedLayer.fillColor : penFillColor) || '#7C3AED'
+                    ? '#ffffff'
+                    : (selectedLayer?.type === 'shape' ? selectedLayer.fillColor : penFillColor) || '#ffffff'
                 }
                 onChange={(e) => {
                   const val = e.target.value;
@@ -1533,14 +1788,14 @@ export function ContextualToolbar({
                 className={styles.colorSwatchSquare}
                 style={{
                   backgroundColor:
-                    (selectedLayer?.type === 'shape' ? selectedLayer.strokeColor : penStrokeColor) || '#7C3AED',
+                    (selectedLayer?.type === 'shape' ? selectedLayer.strokeColor : penStrokeColor) || '#ffffff',
                 }}
               />
               <span className={styles.inputLabel}>Stroke</span>
               <input
                 ref={penStrokeColorRef}
                 type="color"
-                value={(selectedLayer?.type === 'shape' ? selectedLayer.strokeColor : penStrokeColor) || '#7C3AED'}
+                value={(selectedLayer?.type === 'shape' ? selectedLayer.strokeColor : penStrokeColor) || '#ffffff'}
                 onChange={(e) => {
                   const val = e.target.value;
                   if (selectedLayer?.type === 'shape') {
@@ -1610,12 +1865,15 @@ export function ContextualToolbar({
                 className={styles.selectInsideGroup}
                 data-testid="pen-blend-select"
               >
-                <option value="normal">Normal</option>
-                <option value="multiply">Multiply</option>
-                <option value="screen">Screen</option>
-                <option value="overlay">Overlay</option>
-                <option value="darken">Darken</option>
-                <option value="lighten">Lighten</option>
+                {BLEND_MODE_GROUPS.map((g) => (
+                  <optgroup key={g.group} label={g.group}>
+                    {g.modes.map((b) => (
+                      <option key={b.value} value={b.value}>
+                        {b.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
               </select>
             </div>
 
@@ -1717,6 +1975,145 @@ export function ContextualToolbar({
               <X size={12} />
               <span>Cancel</span>
             </button>
+          </>
+        )}
+
+        {/* ===================================================================
+            9B. EYEDROPPER TOOL CONTEXTUAL CONTROLS
+            =================================================================== */}
+        {effectiveView === 'eyedropper' && (
+          <>
+            <div className={styles.toolBadge} data-testid="contextual-tool-badge">
+              <Pipette size={13} className={styles.toolBadgeIcon} />
+              <span>Eyedropper</span>
+            </div>
+
+            <div className={styles.inputFieldGroup} title="Sample Size">
+              <span className={styles.inputLabel}>Sample Size:</span>
+              <select
+                value={eyedropperSampleSize}
+                onChange={(e) => onEyedropperSampleSizeChange?.(e.target.value)}
+                className={styles.selectInput}
+                data-testid="eyedropper-sample-size"
+              >
+                <option value="point">Point Sample</option>
+                <option value="3x3">3 × 3 Average</option>
+                <option value="5x5">5 × 5 Average</option>
+                <option value="11x11">11 × 11 Average</option>
+              </select>
+            </div>
+
+            <div className={styles.vDivider} aria-hidden="true" />
+
+            <div className={styles.inputFieldGroup} title="Sample Layers">
+              <span className={styles.inputLabel}>Sample:</span>
+              <select
+                value={eyedropperSampleMode}
+                onChange={(e) => onEyedropperSampleModeChange?.(e.target.value)}
+                className={styles.selectInput}
+                data-testid="eyedropper-sample-mode"
+              >
+                <option value="all">All Layers</option>
+                <option value="current">Current Layer</option>
+              </select>
+            </div>
+
+            <div className={styles.vDivider} aria-hidden="true" />
+
+            <div className={styles.colorPickerWrap} title={`Foreground Color: ${foregroundColor}`}>
+              <span style={{ fontSize: '0.7rem', color: '#64748b' }}>Foreground:</span>
+              <div
+                className={styles.colorSwatchSquare}
+                style={{ backgroundColor: foregroundColor }}
+                data-testid="eyedropper-fg-preview"
+              />
+              <span style={{ fontSize: '0.72rem', fontFamily: 'monospace' }}>{foregroundColor}</span>
+            </div>
+          </>
+        )}
+
+        {/* ===================================================================
+            9C. SPOT HEALING BRUSH CONTEXTUAL CONTROLS
+            =================================================================== */}
+        {effectiveView === 'spot-healing' && (
+          <>
+            <div className={styles.toolBadge} data-testid="contextual-tool-badge">
+              <Bandage size={13} className={styles.toolBadgeIcon} />
+              <span>Spot Healing</span>
+            </div>
+
+            <div className={styles.sliderGroup} title="Brush Size (pixels)">
+              <span className={styles.inputLabel}>Size:</span>
+              <input
+                type="range"
+                min="2"
+                max="120"
+                value={spotHealSize}
+                onChange={onSpotHealSizeChange}
+                className={styles.rangeSlider}
+                data-testid="spot-heal-size-slider"
+              />
+              <span className={styles.sliderValueText}>{spotHealSize}px</span>
+            </div>
+
+            <div className={styles.vDivider} aria-hidden="true" />
+
+            <div className={styles.sliderGroup} title="Brush Hardness (%)">
+              <span className={styles.inputLabel}>Hardness:</span>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={spotHealHardness}
+                onChange={onSpotHealHardnessChange}
+                className={styles.rangeSlider}
+                data-testid="spot-heal-hardness-slider"
+              />
+              <span className={styles.sliderValueText}>{spotHealHardness}%</span>
+            </div>
+
+            <div className={styles.vDivider} aria-hidden="true" />
+
+            <div className={styles.inputFieldGroup} title="Healing Mode">
+              <span className={styles.inputLabel}>Mode:</span>
+              <select
+                value={spotHealMode}
+                onChange={(e) => onSpotHealModeChange?.(e.target.value)}
+                className={styles.selectInput}
+                data-testid="spot-heal-mode-select"
+              >
+                <option value="content-aware">Content-Aware</option>
+                <option value="proximity-match">Proximity Match</option>
+              </select>
+            </div>
+
+            <div className={styles.vDivider} aria-hidden="true" />
+
+            <div className={styles.sliderGroup} title="Brush Spacing (%)">
+              <span className={styles.inputLabel}>Spacing:</span>
+              <input
+                type="range"
+                min="5"
+                max="100"
+                value={spotHealSpacing}
+                onChange={onSpotHealSpacingChange}
+                className={styles.rangeSlider}
+                data-testid="spot-heal-spacing-slider"
+              />
+              <span className={styles.sliderValueText}>{spotHealSpacing}%</span>
+            </div>
+
+            <div className={styles.vDivider} aria-hidden="true" />
+
+            <label className={styles.checkboxLabel} title="Sample from all visible layers">
+              <input
+                type="checkbox"
+                checked={spotHealSampleAllLayers}
+                onChange={(e) => onSpotHealSampleAllLayersChange?.(e.target.checked)}
+                data-testid="spot-heal-sample-all"
+              />
+              <span>Sample All Layers</span>
+            </label>
           </>
         )}
 
@@ -1929,73 +2326,228 @@ export function ContextualToolbar({
         )}
 
         {/* ===================================================================
-            14. BRUSH & ERASER CONTEXTUAL CONTROLS
+            14. BRUSH, PENCIL, COLOR REPLACEMENT & ERASER CONTEXTUAL CONTROLS
             =================================================================== */}
         {effectiveView === 'brush-eraser' && (
           <>
             <div className={styles.toolBadge} data-testid="contextual-tool-badge">
-              {activeTool === 'brush' ? (
-                <Paintbrush size={13} className={styles.toolBadgeIcon} />
-              ) : (
+              {activeTool === 'eraser' ? (
                 <Eraser size={13} className={styles.toolBadgeIcon} />
+              ) : (
+                <Paintbrush size={13} className={styles.toolBadgeIcon} />
               )}
-              <span>{activeTool === 'brush' ? 'Brush' : 'Eraser'}</span>
+              <span>
+                {activeTool === 'brush'
+                  ? 'Brush'
+                  : activeTool === 'pencil'
+                    ? 'Pencil'
+                    : activeTool === 'color-replacement'
+                      ? 'Color Replace'
+                      : 'Eraser'}
+              </span>
             </div>
 
-            {/* Brush Size */}
-            <div className={styles.sliderGroup} title="Brush Size (pixels)">
-              <span className={styles.inputLabel}>Size:</span>
-              <input
-                type="range"
-                min="2"
-                max="120"
-                value={brushSize}
-                onChange={onBrushSizeChange}
-                className={styles.rangeSlider}
-              />
-              <span className={styles.sliderValueText}>{brushSize}px</span>
-            </div>
+            {/* Size (per-tool) */}
+            {activeTool === 'pencil' ? (
+              <div className={styles.sliderGroup} title="Pencil Size (pixels)">
+                <span className={styles.inputLabel}>Size:</span>
+                <input
+                  type="range"
+                  min="1"
+                  max="120"
+                  value={pencilSize}
+                  onChange={onPencilSizeChange}
+                  className={styles.rangeSlider}
+                  data-testid="pencil-size-slider"
+                />
+                <span className={styles.sliderValueText}>{pencilSize}px</span>
+              </div>
+            ) : activeTool === 'color-replacement' ? (
+              <div className={styles.sliderGroup} title="Color Replacement Brush Size (pixels)">
+                <span className={styles.inputLabel}>Size:</span>
+                <input
+                  type="range"
+                  min="2"
+                  max="150"
+                  value={colorReplaceSize}
+                  onChange={onColorReplaceSizeChange}
+                  className={styles.rangeSlider}
+                  data-testid="color-replace-size-slider"
+                />
+                <span className={styles.sliderValueText}>{colorReplaceSize}px</span>
+              </div>
+            ) : (
+              <div className={styles.sliderGroup} title="Brush Size (pixels)">
+                <span className={styles.inputLabel}>Size:</span>
+                <input
+                  type="range"
+                  min="1"
+                  max="200"
+                  value={brushSize}
+                  onChange={onBrushSizeChange}
+                  className={styles.rangeSlider}
+                  data-testid="brush-size-slider"
+                />
+                <span className={styles.sliderValueText}>{brushSize}px</span>
+              </div>
+            )}
+
+            {/* Hardness (Brush, Eraser, Color Replacement — NOT Pencil) */}
+            {activeTool !== 'pencil' && (
+              <>
+                <div className={styles.vDivider} aria-hidden="true" />
+                <div className={styles.sliderGroup} title="Brush Hardness (%)">
+                  <span className={styles.inputLabel}>Hardness:</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    value={activeTool === 'color-replacement' ? colorReplaceHardness : brushHardness}
+                    onChange={
+                      activeTool === 'color-replacement'
+                        ? onColorReplaceHardnessChange
+                        : onBrushHardnessChange
+                    }
+                    className={styles.rangeSlider}
+                    data-testid="brush-hardness-slider"
+                  />
+                  <span className={styles.sliderValueText}>
+                    {activeTool === 'color-replacement' ? colorReplaceHardness : brushHardness}%
+                  </span>
+                </div>
+              </>
+            )}
 
             <div className={styles.vDivider} aria-hidden="true" />
 
-            {/* Brush Hardness */}
-            <div className={styles.sliderGroup} title="Brush Hardness (%)">
-              <span className={styles.inputLabel}>Hardness:</span>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={brushHardness}
-                onChange={onBrushHardnessChange}
-                className={styles.rangeSlider}
-              />
-              <span className={styles.sliderValueText}>{brushHardness}%</span>
-            </div>
-
-            <div className={styles.vDivider} aria-hidden="true" />
-
-            {/* Brush Opacity */}
-            <div className={styles.sliderGroup} title="Brush Opacity (%)">
+            {/* Opacity */}
+            <div className={styles.sliderGroup} title="Opacity (%)">
               <span className={styles.inputLabel}>Opacity:</span>
               <input
                 type="range"
-                min="5"
+                min="1"
                 max="100"
-                value={brushOpacity}
-                onChange={onBrushOpacityChange}
+                value={
+                  activeTool === 'pencil'
+                    ? pencilOpacity
+                    : activeTool === 'color-replacement'
+                      ? colorReplaceOpacity
+                      : brushOpacity
+                }
+                onChange={
+                  activeTool === 'pencil'
+                    ? onPencilOpacityChange
+                    : activeTool === 'color-replacement'
+                      ? onColorReplaceOpacityChange
+                      : onBrushOpacityChange
+                }
                 className={styles.rangeSlider}
+                data-testid="brush-opacity-slider"
               />
-              <span className={styles.sliderValueText}>{brushOpacity}%</span>
+              <span className={styles.sliderValueText}>
+                {activeTool === 'pencil'
+                  ? pencilOpacity
+                  : activeTool === 'color-replacement'
+                    ? colorReplaceOpacity
+                    : brushOpacity}
+                %
+              </span>
             </div>
 
-            {/* Brush Color (if brush) */}
+            {/* Brush-specific: Flow & Blend Mode */}
             {activeTool === 'brush' && (
+              <>
+                <div className={styles.vDivider} aria-hidden="true" />
+                <div className={styles.sliderGroup} title="Brush Flow (%)">
+                  <span className={styles.inputLabel}>Flow:</span>
+                  <input
+                    type="range"
+                    min="1"
+                    max="100"
+                    value={brushFlow}
+                    onChange={onBrushFlowChange}
+                    className={styles.rangeSlider}
+                    data-testid="brush-flow-slider"
+                  />
+                  <span className={styles.sliderValueText}>{brushFlow}%</span>
+                </div>
+
+                <div className={styles.vDivider} aria-hidden="true" />
+                <div className={styles.inputFieldGroup} title="Brush Blend Mode">
+                  <span className={styles.inputLabel}>Mode:</span>
+                  <select
+                    value={brushBlendMode}
+                    onChange={(e) => onBrushBlendModeChange?.(e.target.value)}
+                    className={styles.selectInput}
+                    data-testid="brush-blend-select"
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="multiply">Multiply</option>
+                    <option value="screen">Screen</option>
+                    <option value="overlay">Overlay</option>
+                    <option value="darken">Darken</option>
+                    <option value="lighten">Lighten</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            {/* Color Replacement specific: Tolerance, Sampling, Limits */}
+            {activeTool === 'color-replacement' && (
+              <>
+                <div className={styles.vDivider} aria-hidden="true" />
+                <div className={styles.sliderGroup} title="Color Tolerance (%)">
+                  <span className={styles.inputLabel}>Tol:</span>
+                  <input
+                    type="range"
+                    min="1"
+                    max="100"
+                    value={colorReplaceTolerance}
+                    onChange={onColorReplaceToleranceChange}
+                    className={styles.rangeSlider}
+                    data-testid="color-replace-tolerance-slider"
+                  />
+                  <span className={styles.sliderValueText}>{colorReplaceTolerance}%</span>
+                </div>
+
+                <div className={styles.vDivider} aria-hidden="true" />
+                <div className={styles.inputFieldGroup} title="Sampling Mode">
+                  <span className={styles.inputLabel}>Sample:</span>
+                  <select
+                    value={colorReplaceSampling}
+                    onChange={(e) => onColorReplaceSamplingChange?.(e.target.value)}
+                    className={styles.selectInput}
+                    data-testid="color-replace-sampling-select"
+                  >
+                    <option value="continuous">Continuous</option>
+                    <option value="once">Once</option>
+                    <option value="background">Background</option>
+                  </select>
+                </div>
+
+                <div className={styles.inputFieldGroup} title="Limits">
+                  <span className={styles.inputLabel}>Limits:</span>
+                  <select
+                    value={colorReplaceLimits}
+                    onChange={(e) => onColorReplaceLimitsChange?.(e.target.value)}
+                    className={styles.selectInput}
+                    data-testid="color-replace-limits-select"
+                  >
+                    <option value="contiguous">Contiguous</option>
+                    <option value="discontiguous">Discontiguous</option>
+                  </select>
+                </div>
+              </>
+            )}
+
+            {/* Foreground Color Swatch (Brush, Pencil, Color Replacement) */}
+            {activeTool !== 'eraser' && (
               <>
                 <div className={styles.vDivider} aria-hidden="true" />
                 <div
                   className={styles.colorPickerWrap}
                   onClick={() => brushColorRef.current?.click()}
-                  title="Brush Color"
+                  title="Foreground Paint Color"
                 >
                   <span style={{ fontSize: '0.7rem', color: '#64748b' }}>Color:</span>
                   <div
@@ -2028,6 +2580,156 @@ export function ContextualToolbar({
                 </button>
               </>
             )}
+          </>
+        )}
+
+        {/* ===================================================================
+            15. GRADIENT TOOL CONTEXTUAL CONTROLS
+            =================================================================== */}
+        {effectiveView === 'gradient' && (
+          <>
+            <div className={styles.toolBadge} data-testid="contextual-tool-badge">
+              <GradientToolIcon size={14} className={styles.toolBadgeIcon} />
+              <span>Gradient</span>
+            </div>
+
+            <button
+              type="button"
+              className={styles.gradientPreviewBtn}
+              onClick={onToggleGradientEditor}
+              title="Click to open/close Gradient Editor"
+              data-testid="contextual-gradient-preview-btn"
+            >
+              <div
+                className={styles.gradientPreviewBar}
+                style={{
+                  background: `linear-gradient(90deg, ${buildStopsCss(gradientState?.stops, gradientState?.reverse)})`,
+                }}
+              />
+              <ChevronDown size={13} style={{ color: '#64748b' }} />
+            </button>
+
+            <div className={styles.vDivider} aria-hidden="true" />
+
+            {/* 5 Gradient Styles: Linear, Radial, Angle, Reflected, Diamond */}
+            <div className={styles.gradientStylesGroup}>
+              <button
+                type="button"
+                className={`${styles.gradientStyleBtn} ${(gradientState?.type || 'linear') === 'linear' ? styles.gradientStyleBtnActive : ''}`}
+                onClick={() => onGradientChange?.({ ...gradientState, type: 'linear' })}
+                title="Linear Gradient"
+                data-testid="gradient-style-linear"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <rect x="2" y="7" width="20" height="10" rx="2" />
+                  <line x1="6" y1="12" x2="18" y2="12" />
+                </svg>
+                <span>Linear</span>
+              </button>
+
+              <button
+                type="button"
+                className={`${styles.gradientStyleBtn} ${gradientState?.type === 'radial' ? styles.gradientStyleBtnActive : ''}`}
+                onClick={() => onGradientChange?.({ ...gradientState, type: 'radial' })}
+                title="Radial Gradient"
+                data-testid="gradient-style-radial"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <circle cx="12" cy="12" r="9" />
+                  <circle cx="12" cy="12" r="3" fill="currentColor" />
+                </svg>
+                <span>Radial</span>
+              </button>
+
+              <button
+                type="button"
+                className={`${styles.gradientStyleBtn} ${gradientState?.type === 'angle' ? styles.gradientStyleBtnActive : ''}`}
+                onClick={() => onGradientChange?.({ ...gradientState, type: 'angle' })}
+                title="Angle Gradient (Conic)"
+                data-testid="gradient-style-angle"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <circle cx="12" cy="12" r="9" />
+                  <line x1="12" y1="12" x2="20" y2="7" />
+                </svg>
+                <span>Angle</span>
+              </button>
+
+              <button
+                type="button"
+                className={`${styles.gradientStyleBtn} ${gradientState?.type === 'reflected' ? styles.gradientStyleBtnActive : ''}`}
+                onClick={() => onGradientChange?.({ ...gradientState, type: 'reflected' })}
+                title="Reflected Gradient"
+                data-testid="gradient-style-reflected"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <line x1="3" y1="6" x2="21" y2="6" />
+                  <line x1="3" y1="12" x2="21" y2="12" strokeDasharray="2 2" opacity="0.6" />
+                  <line x1="3" y1="18" x2="21" y2="18" />
+                </svg>
+                <span>Reflected</span>
+              </button>
+
+              <button
+                type="button"
+                className={`${styles.gradientStyleBtn} ${gradientState?.type === 'diamond' ? styles.gradientStyleBtnActive : ''}`}
+                onClick={() => onGradientChange?.({ ...gradientState, type: 'diamond' })}
+                title="Diamond Gradient"
+                data-testid="gradient-style-diamond"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <path d="M12 2 L22 12 L12 22 L2 12 Z" />
+                </svg>
+                <span>Diamond</span>
+              </button>
+            </div>
+
+            <div className={styles.vDivider} aria-hidden="true" />
+
+            {/* Checkboxes: Reverse & Dither */}
+            <label className={styles.gradientCheckbox}>
+              <input
+                type="checkbox"
+                checked={Boolean(gradientState?.reverse)}
+                onChange={(e) => onGradientChange?.({ ...gradientState, reverse: e.target.checked })}
+                data-testid="contextual-gradient-reverse"
+              />
+              <span>Reverse</span>
+            </label>
+
+            <label className={styles.gradientCheckbox}>
+              <input
+                type="checkbox"
+                checked={gradientState?.dither ?? true}
+                onChange={(e) => onGradientChange?.({ ...gradientState, dither: e.target.checked })}
+                data-testid="contextual-gradient-dither"
+              />
+              <span>Dither</span>
+            </label>
+
+            <div className={styles.vDivider} aria-hidden="true" />
+
+            {/* Opacity */}
+            <div className={styles.premiumOpacityGroup}>
+              <span className={styles.inputLabel}>Opacity:</span>
+              <div className={styles.inputFieldGroup}>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={gradientState?.opacity ?? 100}
+                  onChange={(e) =>
+                    onGradientChange?.({
+                      ...gradientState,
+                      opacity: Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0)),
+                    })
+                  }
+                  style={{ width: '42px', border: 'none', textAlign: 'right', background: 'transparent' }}
+                  data-testid="contextual-gradient-opacity"
+                />
+                <span className={styles.inputUnit}>%</span>
+              </div>
+            </div>
           </>
         )}
       </div>

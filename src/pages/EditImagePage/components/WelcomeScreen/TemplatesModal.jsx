@@ -130,16 +130,18 @@ const CATEGORIES = ['All', 'Social Media', 'Print', 'Photo', 'Web', 'Custom'];
 export function TemplatesModal({ isOpen, onClose, onSelectTemplate }) {
   const [activeCategory, setActiveCategory] = useState('All');
 
-  // Close on Escape
+  // Escape is disabled to prevent accidental dismissal
   useEffect(() => {
     function handleKeyDown(e) {
       if (e.key === 'Escape' && isOpen) {
-        onClose();
+        // Modal must not close on Escape
+        e.preventDefault();
+        e.stopPropagation();
       }
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -160,7 +162,7 @@ export function TemplatesModal({ isOpen, onClose, onSelectTemplate }) {
   };
 
   return (
-    <div className={styles.modalBackdrop} onClick={onClose} data-testid="templates-modal-backdrop">
+    <div className={styles.modalBackdrop} data-testid="templates-modal-backdrop">
       <div
         className={styles.modalCard}
         onClick={(e) => e.stopPropagation()}

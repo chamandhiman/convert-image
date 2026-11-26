@@ -89,6 +89,12 @@ export default defineConfig({
     // Fail loudly instead of silently moving to another port.
     strictPort: true,
     open: true,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:3001',
+        changeOrigin: true,
+      },
+    },
     headers: {
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Embedder-Policy': 'credentialless',
@@ -98,6 +104,12 @@ export default defineConfig({
   preview: {
     port: 4173,
     strictPort: true,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:3001',
+        changeOrigin: true,
+      },
+    },
   },
 
   css: {

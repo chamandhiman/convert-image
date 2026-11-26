@@ -4,7 +4,7 @@
   inset: 0;
   background-color: rgba(15, 23, 42, 0.45);
   backdrop-filter: blur(4px);
-  z-index: 1050;
+  z-index: 9990;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1);
@@ -21,20 +21,28 @@
   top: 0;
   left: 0;
   bottom: 0;
-  width: 320px;
-  max-width: 86vw;
-  background-color: #ffffff;
-  box-shadow: 4px 0 24px rgba(15, 23, 42, 0.16), 0 0 1px rgba(15, 23, 42, 0.1);
-  z-index: 1060;
+  width: 290px;
+  max-width: 85vw;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+  background-color: var(--ed-bg-surface, #ffffff);
+  box-shadow: 4px 0 24px rgba(15, 23, 42, 0.18), 0 0 1px rgba(15, 23, 42, 0.1);
+  z-index: 9995;
   display: flex;
   flex-direction: column;
   transform: translateX(-100%);
-  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.28s;
   overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .drawerOpen {
   transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
 }
 
 /* Drawer Header */
@@ -43,8 +51,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 14px 18px;
-  border-bottom: 1px solid #e2e8f0;
-  background-color: #faf5ff;
+  border-bottom: 1px solid var(--ed-border, #e2e8f0);
+  background-color: var(--ed-accent-soft, #222222);
 }
 
 .brandGroup {
@@ -76,16 +84,16 @@
 .brandSub {
   font-size: 0.72rem;
   font-weight: 500;
-  color: #7c3aed;
+  color: var(--ed-accent, #ffffff);
 }
 
 .closeBtn {
   width: 32px;
   height: 32px;
   border-radius: 6px;
-  border: 1px solid #e2e8f0;
-  background-color: #ffffff;
-  color: #64748b;
+  border: 1px solid var(--ed-border, #e2e8f0);
+  background-color: var(--ed-bg-surface, #ffffff);
+  color: var(--ed-text-secondary, #64748b);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -94,9 +102,9 @@
 }
 
 .closeBtn:hover {
-  background-color: #f1f5f9;
-  color: #0f172a;
-  border-color: #cbd5e1;
+  background-color: var(--ed-bg-hover, #f1f5f9);
+  color: var(--ed-text-primary, #0f172a);
+  border-color: var(--ed-border-strong, #cbd5e1);
 }
 
 /* Drawer Scrollable Content */
@@ -120,7 +128,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #94a3b8;
+  color: var(--ed-text-muted, #94a3b8);
   padding: 0 10px 4px;
 }
 
@@ -130,7 +138,7 @@
   gap: 12px;
   padding: 9px 12px;
   border-radius: 8px;
-  color: #334155;
+  color: var(--ed-text-primary, #334155);
   text-decoration: none;
   font-size: 0.88rem;
   font-weight: 500;
@@ -139,19 +147,19 @@
 }
 
 .toolLink:hover {
-  background-color: #f5f3ff;
-  color: #7c3aed;
+  background-color: var(--ed-accent-soft, #252525);
+  color: var(--ed-accent, #ffffff);
 }
 
 .toolLinkActive {
-  background: linear-gradient(135deg, rgba(124, 58, 237, 0.12) 0%, rgba(217, 70, 239, 0.12) 100%);
-  color: #7c3aed;
+  background: linear-gradient(135deg, rgba(0, 0, 0, 0.4) 0%, rgba(217, 70, 239, 0.12) 100%);
+  color: var(--ed-accent, #ffffff);
   font-weight: 600;
-  border: 1px solid rgba(124, 58, 237, 0.2);
+  border: 1px solid rgba(0, 0, 0, 0.4);
 }
 
 .toolIcon {
-  color: #7c3aed;
+  color: var(--ed-accent, #ffffff);
   flex-shrink: 0;
 }
 
@@ -165,31 +173,31 @@
   text-transform: uppercase;
   padding: 2px 6px;
   border-radius: 9999px;
-  background-color: #7c3aed;
+  background-color: var(--ed-accent, #ffffff);
   color: #ffffff;
   letter-spacing: 0.04em;
 }
 
 .divider {
   height: 1px;
-  background-color: #f1f5f9;
+  background-color: var(--ed-bg-hover, #f1f5f9);
   margin: 4px 10px;
 }
 
 /* Drawer Footer */
 .drawerFooter {
   padding: 12px 18px;
-  border-top: 1px solid #f1f5f9;
-  background-color: #f8fafc;
+  border-top: 1px solid var(--ed-border-subtle, #f1f5f9);
+  background-color: var(--ed-bg-surface-alt, #f8fafc);
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 0.75rem;
-  color: #64748b;
+  color: var(--ed-text-secondary, #64748b);
 }
 
 .footerBrand {
   font-weight: 600;
-  color: #475569;
+  color: var(--ed-text-secondary, #475569);
 }
 

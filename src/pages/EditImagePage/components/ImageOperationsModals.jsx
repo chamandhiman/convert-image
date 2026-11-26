@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Info, Sliders, Palette, X, Check } from 'lucide-react';
 import styles from './UnsavedChangesModal.module.css';
 
@@ -6,6 +6,19 @@ import styles from './UnsavedChangesModal.module.css';
  * Image Information Modal
  */
 export function ImageInfoModal({ isOpen, onClose, documentInfo }) {
+  // Escape is disabled to prevent accidental dismissal
+  useEffect(() => {
+    if (!isOpen) return;
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
+
   if (!isOpen || !documentInfo) return null;
 
   const { name, width, height, layersCount, colorSpace = 'sRGB', bitDepth = '8-bit' } = documentInfo;
@@ -15,10 +28,10 @@ export function ImageInfoModal({ isOpen, onClose, documentInfo }) {
   const aspect = `${Math.round(width / div)}:${Math.round(height / div)}`;
 
   return (
-    <div className={styles.modalBackdrop} onClick={onClose} data-testid="modal-image-info">
+    <div className={styles.modalBackdrop} data-testid="modal-image-info">
       <div className={styles.modalCard} onClick={(e) => e.stopPropagation()} style={{ maxWidth: '440px' }}>
         <div className={styles.modalHeader} style={{ alignItems: 'center' }}>
-          <div className={styles.iconCircle} style={{ background: '#ede9fe', color: '#7c3aed' }}>
+          <div className={styles.iconCircle} style={{ background: '#2c2c2c', color: '#ffffff' }}>
             <Info size={20} />
           </div>
           <div style={{ flex: 1 }}>
@@ -88,7 +101,7 @@ export function ImageInfoModal({ isOpen, onClose, documentInfo }) {
               onClick={onClose}
               data-testid="btn-close-image-info"
               style={{
-                backgroundColor: '#7c3aed',
+                backgroundColor: '#ffffff',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '6px',
@@ -113,6 +126,19 @@ export function ImageInfoModal({ isOpen, onClose, documentInfo }) {
 export function ImageResolutionModal({ isOpen, onClose, currentWidth, currentHeight }) {
   const [resolution, setResolution] = useState(72);
 
+  // Escape is disabled to prevent accidental dismissal
+  useEffect(() => {
+    if (!isOpen) return;
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const widthInches = (currentWidth / resolution).toFixed(2);
@@ -121,10 +147,10 @@ export function ImageResolutionModal({ isOpen, onClose, currentWidth, currentHei
   const heightCm = (parseFloat(heightInches) * 2.54).toFixed(2);
 
   return (
-    <div className={styles.modalBackdrop} onClick={onClose} data-testid="modal-image-resolution">
+    <div className={styles.modalBackdrop} data-testid="modal-image-resolution">
       <div className={styles.modalCard} onClick={(e) => e.stopPropagation()} style={{ maxWidth: '440px' }}>
         <div className={styles.modalHeader} style={{ alignItems: 'center' }}>
-          <div className={styles.iconCircle} style={{ background: '#ede9fe', color: '#7c3aed' }}>
+          <div className={styles.iconCircle} style={{ background: '#2c2c2c', color: '#ffffff' }}>
             <Sliders size={20} />
           </div>
           <div style={{ flex: 1 }}>
@@ -164,9 +190,9 @@ export function ImageResolutionModal({ isOpen, onClose, currentWidth, currentHei
                     flex: 1,
                     padding: '8px 4px',
                     borderRadius: '6px',
-                    border: resolution === opt.val ? '2px solid #7c3aed' : '1px solid #e2e8f0',
-                    backgroundColor: resolution === opt.val ? '#f5f3ff' : '#ffffff',
-                    color: resolution === opt.val ? '#7c3aed' : '#475569',
+                    border: resolution === opt.val ? '2px solid #ffffff' : '1px solid var(--ed-border, #383838)',
+                    backgroundColor: resolution === opt.val ? 'var(--ed-bg-hover, #333333)' : 'var(--ed-bg-surface-alt, #262626)',
+                    color: resolution === opt.val ? '#ffffff' : '#475569',
                     fontSize: '0.75rem',
                     fontWeight: resolution === opt.val ? 700 : 500,
                     cursor: 'pointer',
@@ -210,7 +236,7 @@ export function ImageResolutionModal({ isOpen, onClose, currentWidth, currentHei
               onClick={onClose}
               data-testid="btn-close-resolution"
               style={{
-                backgroundColor: '#7c3aed',
+                backgroundColor: '#ffffff',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '6px',
@@ -236,19 +262,32 @@ export function CanvasBackgroundModal({
   isOpen,
   onClose,
   currentOption = 'transparent',
-  currentColor = '#7C3AED',
+  currentColor = '#ffffff',
   onApply,
 }) {
   const [selectedOpt, setSelectedOpt] = useState(currentOption);
-  const [customColor, setCustomColor] = useState(currentColor || '#7C3AED');
+  const [customColor, setCustomColor] = useState(currentColor || '#ffffff');
+
+  // Escape is disabled to prevent accidental dismissal
+  useEffect(() => {
+    if (!isOpen) return;
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   return (
-    <div className={styles.modalBackdrop} onClick={onClose} data-testid="modal-canvas-background">
+    <div className={styles.modalBackdrop} data-testid="modal-canvas-background">
       <div className={styles.modalCard} onClick={(e) => e.stopPropagation()} style={{ maxWidth: '420px' }}>
         <div className={styles.modalHeader} style={{ alignItems: 'center' }}>
-          <div className={styles.iconCircle} style={{ background: '#ede9fe', color: '#7c3aed' }}>
+          <div className={styles.iconCircle} style={{ background: '#2c2c2c', color: '#ffffff' }}>
             <Palette size={20} />
           </div>
           <div style={{ flex: 1 }}>
@@ -285,12 +324,12 @@ export function CanvasBackgroundModal({
                   gap: '10px',
                   padding: '8px 12px',
                   borderRadius: '6px',
-                  border: selectedOpt === opt.id ? '1px solid #7c3aed' : '1px solid #e2e8f0',
-                  background: selectedOpt === opt.id ? '#f5f3ff' : '#ffffff',
+                  border: selectedOpt === opt.id ? '1px solid #ffffff' : '1px solid var(--ed-border, #383838)',
+                  background: selectedOpt === opt.id ? 'var(--ed-bg-hover, #333333)' : 'var(--ed-bg-surface-alt, #262626)',
                   cursor: 'pointer',
                   fontSize: '0.82rem',
                   fontWeight: selectedOpt === opt.id ? 600 : 400,
-                  color: selectedOpt === opt.id ? '#7c3aed' : '#334155',
+                  color: selectedOpt === opt.id ? '#ffffff' : '#334155',
                 }}
               >
                 <input
@@ -298,7 +337,7 @@ export function CanvasBackgroundModal({
                   name="canvasBgOpt"
                   checked={selectedOpt === opt.id}
                   onChange={() => setSelectedOpt(opt.id)}
-                  style={{ accentColor: '#7c3aed' }}
+                  style={{ accentColor: '#ffffff' }}
                 />
                 <span>{opt.label}</span>
               </label>
@@ -354,7 +393,7 @@ export function CanvasBackgroundModal({
               }}
               data-testid="btn-apply-canvas-bg"
               style={{
-                backgroundColor: '#7c3aed',
+                backgroundColor: '#ffffff',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '6px',

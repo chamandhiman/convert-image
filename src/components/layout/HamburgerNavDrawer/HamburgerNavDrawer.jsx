@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { NAV_ITEMS } from '@/config/navigation';
@@ -43,7 +44,7 @@ export function HamburgerNavDrawer({ isOpen, onClose }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  return (
+  const drawerMarkup = (
     <>
       {/* Backdrop */}
       <div
@@ -113,6 +114,12 @@ export function HamburgerNavDrawer({ isOpen, onClose }) {
       </aside>
     </>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(drawerMarkup, document.body);
+  }
+
+  return drawerMarkup;
 }
 
 export default HamburgerNavDrawer;

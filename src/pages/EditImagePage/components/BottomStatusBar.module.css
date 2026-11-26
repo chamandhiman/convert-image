@@ -1,6 +1,6 @@
 /* =============================================================================
    Bottom Status Bar Styles
-   Matches the compact status bar in the mockup
+   Shows Document Tabs Side-by-Side, Dimensions, Megapixels & Zoom Controls
    ========================================================================== */
 
 .statusBar {
@@ -8,8 +8,8 @@
   min-height: 36px;
   max-height: 36px;
   width: 100%;
-  background: #ffffff;
-  border-top: 1px solid #e8e5f2;
+  background: var(--ed-bg-surface, #ffffff);
+  border-top: 1px solid var(--ed-border, #e8e5f2);
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -24,23 +24,195 @@
   align-items: center;
   gap: 0.75rem;
   font-size: 0.8125rem;
-  color: #64748b;
+  color: var(--ed-text-secondary, #64748b);
+  font-weight: 500;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* Horizontal Document Tabs Container */
+.docTabsContainer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  flex-shrink: 1;
+  min-width: 0;
+  padding: 2px 0;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.docTabsContainer::-webkit-scrollbar {
+  height: 3px;
+}
+
+.docTabsContainer::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.docTabsContainer::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+
+.docTabsContainer::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Individual Document Tab Pill */
+.docTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 0.78125rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.docTab:focus-visible {
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.4);
+}
+
+/* Active Tab: Photoshop dark */
+.docTabActive {
+  background: var(--ed-bg-active, #555555);
+  border: 1px solid var(--ed-border, #303030);
+  color: var(--ed-text-primary, #ffffff);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+/* Inactive Tab: Photoshop alt background */
+.docTabInactive {
+  background: var(--ed-bg-surface-alt, #383838);
+  border: 1px solid var(--ed-border, #303030);
+  color: var(--ed-text-secondary, #C0C0C0);
   font-weight: 500;
 }
 
+.docTabInactive:hover {
+  background: var(--ed-bg-hover, #505050);
+  border-color: var(--ed-border-strong, #555555);
+  color: var(--ed-text-primary, #ffffff);
+}
+
+.tabIconActive {
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.tabIconInactive {
+  color: var(--ed-text-secondary, #b8b8b8);
+  flex-shrink: 0;
+}
+
+.tabName {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.tabDirtyDot {
+  display: inline-block;
+  color: #f59e0b;
+  font-size: 0.9rem;
+  line-height: 1;
+  font-weight: bold;
+}
+
+/* Tab Close Button */
+.tabCloseBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  margin-left: 2px;
+  flex-shrink: 0;
+  transition: all 0.12s ease;
+}
+
+.tabCloseBtnActive {
+  color: #b8b8b8;
+}
+
+.tabCloseBtnActive:hover {
+  background: #383838;
+  color: #ffffff;
+}
+
+.tabCloseBtnInactive {
+  color: var(--ed-text-muted, #94a3b8);
+}
+
+.tabCloseBtnInactive:hover {
+  background: var(--ed-bg-hover, #444444);
+  color: var(--ed-text-primary, #ffffff);
+}
+
+/* Add New Document (+) Button at end of bottom tab bar */
+.newDocTabBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid var(--ed-border, #303030);
+  background: var(--ed-bg-surface-alt, #383838);
+  color: var(--ed-text-secondary, #c0c0c0);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.12s ease;
+}
+
+.newDocTabBtn:hover {
+  background: var(--ed-bg-hover, #505050);
+  color: var(--ed-text-primary, #ffffff);
+  border-color: var(--ed-border-strong, #555555);
+}
+
+/* Metadata Items (Dimensions & Megapixels) */
 .statItem {
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 
 .statDivider {
   color: #cbd5e1;
+  font-size: 0.75rem;
+  user-select: none;
+  flex-shrink: 0;
 }
 
+/* Right Controls (Zoom and Fullscreen) */
 .rightControls {
   display: flex;
   align-items: center;
   gap: 0.35rem;
+  flex-shrink: 0;
 }
 
 .zoomBtn {
@@ -50,18 +222,18 @@
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-  color: #475569;
+  border: 1px solid var(--ed-border, #e2e8f0);
+  background: var(--ed-bg-surface, #ffffff);
+  color: var(--ed-text-secondary, #475569);
   cursor: pointer;
   transition: all 0.15s ease;
   padding: 0;
 }
 
 .zoomBtn:hover:not(:disabled) {
-  background: #f8fafc;
-  color: #0f172a;
-  border-color: #cbd5e1;
+  background: var(--ed-bg-surface-alt, #f8fafc);
+  color: var(--ed-text-primary, #0f172a);
+  border-color: var(--ed-border-strong, #cbd5e1);
 }
 
 .zoomBtn:disabled {
@@ -81,9 +253,9 @@
   height: 24px;
   padding: 0 0.5rem;
   border-radius: 6px;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-  color: #1e293b;
+  border: 1px solid var(--ed-border, #e2e8f0);
+  background: var(--ed-bg-surface, #ffffff);
+  color: var(--ed-text-primary, #1e293b);
   font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
@@ -91,8 +263,8 @@
 }
 
 .zoomDisplayBtn:hover {
-  background: #f8fafc;
-  border-color: #cbd5e1;
+  background: var(--ed-bg-surface-alt, #f8fafc);
+  border-color: var(--ed-border-strong, #cbd5e1);
 }
 
 .zoomDropdownMenu {
@@ -100,8 +272,8 @@
   bottom: calc(100% + 4px);
   right: 0;
   min-width: 90px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--ed-bg-surface, #ffffff);
+  border: 1px solid var(--ed-border, #e2e8f0);
   border-radius: 8px;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
   padding: 0.3rem;
@@ -119,7 +291,7 @@
   border-radius: 4px;
   border: none;
   background: transparent;
-  color: #1e293b;
+  color: var(--ed-text-primary, #1e293b);
   font-size: 0.75rem;
   font-weight: 500;
   cursor: pointer;
@@ -128,13 +300,13 @@
 }
 
 .zoomMenuItem:hover {
-  background: #f8fafc;
-  color: #7c3aed;
+  background: var(--ed-bg-hover, #2f2f2f);
+  color: #ffffff;
 }
 
 .zoomMenuItemActive {
-  background: #f3e8ff !important;
-  color: #7c3aed !important;
+  background: #333333 !important;
+  color: #ffffff !important;
   font-weight: 600;
 }
 
@@ -145,17 +317,16 @@
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-  color: #475569;
+  border: 1px solid var(--ed-border, #e2e8f0);
+  background: var(--ed-bg-surface, #ffffff);
+  color: var(--ed-text-secondary, #475569);
   cursor: pointer;
   transition: all 0.15s ease;
   margin-left: 0.25rem;
 }
 
 .fullscreenBtn:hover {
-  background: #f8fafc;
-  color: #0f172a;
-  border-color: #cbd5e1;
+  background: var(--ed-bg-surface-alt, #f8fafc);
+  color: var(--ed-text-primary, #0f172a);
+  border-color: var(--ed-border-strong, #cbd5e1);
 }
-

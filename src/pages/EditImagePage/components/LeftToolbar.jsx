@@ -22,7 +22,7 @@ import styles from './LeftToolbar.module.css';
 export function LeftToolbar({
   activeTool,
   onToolSelect,
-  foregroundColor = '#7C3AED',
+  foregroundColor = '#ffffff',
   backgroundColor = '#FFFFFF',
   onForegroundColorChange,
   onBackgroundColorChange,
@@ -102,13 +102,14 @@ export function LeftToolbar({
         data-tool-id={tool.id}
         data-tool-active={active ? 'true' : 'false'}
         disabled={!hasImage}
-        className={`${styles.toolButton} ${active ? styles.toolButtonActive : ''} ${
-          !hasImage ? styles.toolButtonDisabled : ''
-        }`}
+        className={`${styles.toolButton} ${active ? styles.toolButtonActive : ''} ${!hasImage ? styles.toolButtonDisabled : ''
+          }`}
         onClick={() => handleToolClick(tool.id)}
         title={
           hasImage
-            ? `${tool.label}`
+            ? tool.id === 'pen'
+              ? 'Pen Tool (P) – Draw vector paths & closed shapes. Click start point to close. Ctrl+Enter to convert to selection.'
+              : `${tool.label}`
             : 'Create a canvas or open an image to start editing.'
         }
         aria-label={tool.label}

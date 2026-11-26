@@ -30,6 +30,7 @@ import {
   Spline,
   Sparkles,
   Pen,
+  ImagePlus,
 } from 'lucide-react';
 import styles from './LeftToolPanel.module.css';
 
@@ -58,16 +59,139 @@ export const MarqueeRectIcon = ({ size = 18, className, ...props }) => (
   </svg>
 );
 
+export const GradientToolIcon = ({ size = 18, className, ...props }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    {...props}
+  >
+    <rect x="3" y="4" width="18" height="16" rx="3" stroke="currentColor" strokeWidth="1.6" />
+    <rect x="5" y="6" width="7" height="12" rx="1.5" fill="currentColor" opacity="0.85" />
+  </svg>
+);
+
+export const DirectSelectionIcon = ({ size = 18, className, ...props }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    {...props}
+  >
+    <polygon
+      points="4,2 4,19 9,14 14,22 17,20 12,12 18,12"
+      fill="#ffffff"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+export const PathSelectionIcon = ({ size = 18, className, ...props }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    {...props}
+  >
+    <polygon
+      points="4,2 4,19 9,14 14,22 17,20 12,12 18,12"
+      fill="currentColor"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+export const AddAnchorIcon = ({ size = 18, className, ...props }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    {...props}
+  >
+    <path
+      d="M12 2L4 18h16L12 2z"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+    />
+    <line x1="12" y1="2" x2="12" y2="10" stroke="currentColor" strokeWidth="1.4" />
+    <circle cx="12" cy="10" r="1.2" fill="currentColor" />
+    <path d="M18 14v6m-3-3h6" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" />
+  </svg>
+);
+
+export const DeleteAnchorIcon = ({ size = 18, className, ...props }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    {...props}
+  >
+    <path
+      d="M12 2L4 18h16L12 2z"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+    />
+    <line x1="12" y1="2" x2="12" y2="10" stroke="currentColor" strokeWidth="1.4" />
+    <circle cx="12" cy="10" r="1.2" fill="currentColor" />
+    <path d="M15 17h6" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" />
+  </svg>
+);
+
+export const ConvertPointIcon = ({ size = 18, className, ...props }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    {...props}
+  >
+    <path
+      d="M4 19L12 5l8 14"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 export function LeftToolPanel({
   activeTool = 'move',
   onToolSelect,
-  foregroundColor = '#7C3AED',
+  foregroundColor = '#000000',
   backgroundColor = '#FFFFFF',
   onForegroundColorChange,
   onBackgroundColorChange,
   onSwapColors,
   hasImage = false,
   onResetColors,
+  isAssetsOpen = false,
+  onToggleAssets,
 }) {
   const [openFlyoutSlot, setOpenFlyoutSlot] = useState(null);
   const panelRef = useRef(null);
@@ -162,6 +286,14 @@ export function LeftToolPanel({
           ],
         },
         {
+          id: 'slot-direct-selection',
+          defaultTool: 'direct-selection',
+          tools: [
+            { id: 'direct-selection', label: 'Direct Selection Tool', shortcut: 'A', icon: DirectSelectionIcon },
+            { id: 'path-selection', label: 'Path Selection Tool', shortcut: 'Shift+A', icon: PathSelectionIcon },
+          ],
+        },
+        {
           id: 'slot-marquee',
           defaultTool: 'marquee-rect',
           tools: [
@@ -223,7 +355,6 @@ export function LeftToolPanel({
             { id: 'brush', label: 'Brush Tool', shortcut: 'B', icon: Paintbrush },
             { id: 'pencil', label: 'Pencil Tool', shortcut: 'B', icon: Pen },
             { id: 'color-replacement', label: 'Color Replacement Tool', shortcut: 'B', icon: Paintbrush },
-            { id: 'fill', label: 'Paint Bucket Tool', shortcut: 'G', icon: PaintBucket },
           ],
         },
         {
@@ -233,6 +364,14 @@ export function LeftToolPanel({
             { id: 'eraser', label: 'Eraser Tool', shortcut: 'E', icon: Eraser },
             { id: 'background-eraser', label: 'Background Eraser', shortcut: 'E', icon: Eraser },
             { id: 'magic-eraser', label: 'Magic Eraser', shortcut: 'E', icon: Wand2 },
+          ],
+        },
+        {
+          id: 'slot-gradient-fill',
+          defaultTool: 'gradient',
+          tools: [
+            { id: 'fill', label: 'Paint Bucket', shortcut: 'G', icon: PaintBucket },
+            { id: 'gradient', label: 'Gradient', shortcut: 'G', icon: GradientToolIcon },
           ],
         },
       ],
@@ -249,6 +388,9 @@ export function LeftToolPanel({
             { id: 'pen', label: 'Pen Tool', shortcut: 'P', icon: PenTool },
             { id: 'freeform-pen', label: 'Freeform Pen Tool', shortcut: 'P', icon: Spline },
             { id: 'curvature-pen', label: 'Curvature Pen Tool', shortcut: 'P', icon: PenTool },
+            { id: 'add-anchor-point', label: 'Add Anchor Point Tool', shortcut: 'P', icon: AddAnchorIcon },
+            { id: 'delete-anchor-point', label: 'Delete Anchor Point Tool', shortcut: 'P', icon: DeleteAnchorIcon },
+            { id: 'convert-point', label: 'Convert Point Tool', shortcut: 'P', icon: ConvertPointIcon },
           ],
         },
         {
@@ -333,7 +475,9 @@ export function LeftToolPanel({
                     }}
                     title={
                       hasImage
-                        ? `${currentTool.label}${currentTool.shortcut ? ` (${currentTool.shortcut})` : ''}`
+                        ? currentTool.id === 'pen'
+                          ? 'Pen Tool (P) – Draw vector paths & closed shapes. Click start point to close. Ctrl+Enter to convert to selection.'
+                          : `${currentTool.label}${currentTool.shortcut ? ` (${currentTool.shortcut})` : ''}`
                         : 'Open an image or create a canvas to use tools'
                     }
                     data-testid={`tool-${currentTool.id}`}
@@ -342,7 +486,7 @@ export function LeftToolPanel({
                     disabled={!hasImage && currentTool.id !== 'move'}
                     aria-label={currentTool.label}
                   >
-                    <Icon size={18} className={styles.toolIcon} />
+                    <Icon size={16} className={styles.toolIcon} />
 
                     {/* Small corner triangle glyph for grouped tools with dedicated hit zone */}
                     {hasMultipleTools && (
@@ -407,6 +551,25 @@ export function LeftToolPanel({
             })}
           </div>
         ))}
+
+        {/* Global Assets Library Trigger */}
+        <div className={styles.toolGroup}>
+          <div className={styles.groupDivider} aria-hidden="true" />
+          <div className={styles.toolSlotWrap}>
+            <button
+              type="button"
+              className={`${styles.toolBtn} ${isAssetsOpen ? styles.toolBtnActive : ''}`}
+              onClick={() => hasImage && onToggleAssets?.()}
+              title="Assets Library"
+              aria-label="Assets Library"
+              aria-pressed={isAssetsOpen}
+              disabled={!hasImage}
+              data-testid="tool-assets"
+            >
+              <ImagePlus size={16} className={styles.toolIcon} />
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* -------------------------------------------------------------
@@ -429,7 +592,7 @@ export function LeftToolPanel({
           <button
             type="button"
             className={styles.fgSwatchBtn}
-            style={{ backgroundColor: foregroundColor || '#7C3AED' }}
+            style={{ backgroundColor: foregroundColor || '#000000' }}
             onClick={() => fgInputRef.current?.click()}
             title={`Foreground Color: ${foregroundColor} (Alt+Delete to fill)`}
             aria-label="Foreground Color Swatch"
@@ -440,7 +603,7 @@ export function LeftToolPanel({
           <input
             ref={fgInputRef}
             type="color"
-            value={foregroundColor || '#7C3AED'}
+            value={foregroundColor || '#000000'}
             onChange={(e) => onForegroundColorChange?.(e.target.value)}
             className={styles.hiddenColorInput}
             aria-hidden="true"

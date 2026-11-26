@@ -152,7 +152,7 @@ function extractLayerEffects(effects) {
   if (sf && sf.enabled !== false) {
     styles.colorOverlay = {
       enabled: true,
-      color: psdColorToHex(sf.color, '#7c3aed'),
+      color: psdColorToHex(sf.color, '#000000'),
       opacity: Math.round((sf.opacity ?? 0.8) * 100),
       blendMode: mapPsdBlendMode(sf.blendMode),
     };
@@ -162,7 +162,7 @@ function extractLayerEffects(effects) {
   // 5. Gradient Overlay
   const go = Array.isArray(effects.gradientOverlay) ? effects.gradientOverlay[0] : effects.gradientOverlay;
   if (go && go.enabled !== false) {
-    let color1 = '#7c3aed';
+    let color1 = '#000000';
     let color2 = '#ec4899';
     if (go.gradient?.colorStops && go.gradient.colorStops.length >= 2) {
       color1 = psdColorToHex(go.gradient.colorStops[0].color, color1);
@@ -316,7 +316,14 @@ export async function parsePsdFile(fileOrBuffer, options = {}) {
   // 3. Recursive Layer Traversal
   const importedLayers = [];
 
-  function processLayer(rawLayer, groupName = null, isGroupDirectChild = false, isParentHidden = false, parentOpacity = 1) {
+  function processLayer(
+    rawLayer,
+    groupName = null,
+    isGroupDirectChild = false,
+    isParentHidden = false,
+    parentOpacity = 1,
+    parentGroupId = null
+  ) {
     if (!rawLayer) return;
 
     stats.totalLayersParsed++;
@@ -330,11 +337,26 @@ export async function parsePsdFile(fileOrBuffer, options = {}) {
     if (hasChildren) {
       stats.groups++;
       const currentGroupName = groupName ? `${groupName} / ${rawLayer.name || 'Group'}` : (rawLayer.name || 'Group');
+      const groupId = generateLayerId();
+      const groupLayer = {
+        id: groupId,
+        name: rawLayer.name || 'Group',
+        type: 'group',
+        isGroup: true,
+        expanded: rawLayer.opened !== false,
+        hidden: Boolean(rawLayer.hidden || isParentHidden),
+        locked: Boolean(rawLayer.protected?.transparency || rawLayer.protected?.composite),
+        opacity: Math.round(thisRawOpacity * 100),
+        blendMode: mapPsdBlendMode(rawLayer.blendMode),
+        parentId: parentGroupId || null,
+        groupId: parentGroupId || null,
+      };
 
       // Process children in bottom-to-top order
       for (const child of rawLayer.children) {
-        processLayer(child, currentGroupName, true, isThisHidden, combinedOpacity);
+        processLayer(child, currentGroupName, true, isThisHidden, combinedOpacity, groupId);
       }
+      importedLayers.push(groupLayer);
       return;
     }
 
@@ -418,6 +440,8 @@ export async function parsePsdFile(fileOrBuffer, options = {}) {
         styles,
         isSmartObject: true,
         groupName: groupName || undefined,
+        parentId: parentGroupId || null,
+        groupId: parentGroupId || null,
       });
       return;
     }
@@ -453,6 +477,8 @@ export async function parsePsdFile(fileOrBuffer, options = {}) {
           styles,
           isAdjustment: true,
           groupName: groupName || undefined,
+          parentId: parentGroupId || null,
+          groupId: parentGroupId || null,
         });
       } else {
         warnings.push(`Layer "${layerName}": Procedural adjustment layer (${Object.keys(rawLayer.adjustment).join(', ')}) skipped without pre-rendered bitmap.`);
@@ -540,6 +566,8 @@ export async function parsePsdFile(fileOrBuffer, options = {}) {
         mask: maskObj,
         styles,
         groupName: groupName || undefined,
+        parentId: parentGroupId || null,
+        groupId: parentGroupId || null,
       });
       return;
     }
@@ -553,8 +581,8 @@ export async function parsePsdFile(fileOrBuffer, options = {}) {
         ? psdColorToHex(rawLayer.vectorStroke.content.color, '#000000')
         : '#000000';
       const fillCol = rawLayer.vectorFill?.color
-        ? psdColorToHex(rawLayer.vectorFill.color, '#7c3aed')
-        : '#7c3aed';
+        ? psdColorToHex(rawLayer.vectorFill.color, '#000000')
+        : '#000000';
 
       const shapeW = width > 0 ? width : 100;
       const shapeH = height > 0 ? height : 100;
@@ -582,6 +610,8 @@ export async function parsePsdFile(fileOrBuffer, options = {}) {
         mask: maskObj,
         styles,
         groupName: groupName || undefined,
+        parentId: parentGroupId || null,
+        groupId: parentGroupId || null,
       });
       return;
     }
@@ -614,6 +644,8 @@ export async function parsePsdFile(fileOrBuffer, options = {}) {
       mask: maskObj,
       styles,
       groupName: groupName || undefined,
+      parentId: parentGroupId || null,
+      groupId: parentGroupId || null,
     });
   }
 

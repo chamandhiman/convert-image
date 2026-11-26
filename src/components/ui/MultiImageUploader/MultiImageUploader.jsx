@@ -105,6 +105,7 @@ export default function MultiImageUploader({
         className={styles.hiddenInput}
         tabIndex={-1}
         aria-hidden="true"
+        data-testid="multi-file-input"
       />
 
       <div

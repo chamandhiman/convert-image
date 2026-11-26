@@ -1,31 +1,50 @@
-import { CheckCircle2, Move, Trash2 } from 'lucide-react';
+import { convertShapeLayerToVectorPoints, generateSvgPath } from '../utils/vectorPathUtils';
 import styles from './VectorPathOverlay.module.css';
 
 /**
- * High-fidelity Vector Path Canvas Overlay:
- * - Live Pen tool drawing path & rubber-band line
- * - First anchor close-path hover indicator
- * - Anchor point nodes (squares) with selection state
- * - Bézier curve handles with control circles
- * - Floating node conversion bar (Corner / Smooth / Symmetric / Delete)
- * - Cheatsheet cards matching Photoshop mockup
+ * Photoshop-style Vector Path Canvas Overlay:
+ * - Direct vector path and anchor point interaction on canvas (NO floating mini-toolbars)
+ * - Live Pen tool drawing path & rubber-band preview line
+ * - First anchor close-path hover indicator (pulsing ring)
+ * - Anchor point nodes (squares) with zoom-resilient hit areas and high-contrast selection highlights
+ * - Support for single and multi-node selection (Shift+Click)
+ * - Bézier curve handles with grabbable control circles
+ * - Shape body hit area for whole-shape movement
+ * - Context-sensitive segment add indicator
  */
 export function VectorPathOverlay({
-  activeTool,
+  activeTool = 'pen',
   penPath,
   penHoverMode,
   penCursorPos,
   selectedLayer,
-  selectedNodeIndex,
-  onSelectNode,
-  onConvertNodeType,
-  onDeleteNode,
+  selectedNodeIndex = null,
+  selectedNodeIndices = [],
   onAnchorPointerDown,
   onHandlePointerDown,
+  onShapeBodyPointerDown,
+  onClosePath,
   hoveredSegment,
+  zoom = 1,
+  canvasWidth: _canvasWidth = 800,
+  canvasHeight: _canvasHeight = 600,
 }) {
-  const isPenActive = activeTool === 'pen';
-  if (!isPenActive) return null;
+  const isVectorActive = [
+    'pen',
+    'freeform-pen',
+    'curvature-pen',
+    'add-anchor-point',
+    'delete-anchor-point',
+    'convert-point',
+    'direct-selection',
+    'path-selection',
+  ].includes(activeTool) || Boolean(penPath?.points?.length);
+
+  if (!isVectorActive) return null;
+
+  const effZoom = zoom && zoom > 0 ? zoom : 1;
+  const anchorHitRadius = Math.max(16, 16 / effZoom);
+  const handleHitRadius = Math.max(14, 14 / effZoom);
 
   // 1. Drawing Mode: User is placing points in penPath
   const isDrawing = Boolean(penPath && penPath.points && penPath.points.length > 0 && !penPath.closed);
@@ -34,44 +53,52 @@ export function VectorPathOverlay({
   const isEditingShape = Boolean(
     !isDrawing &&
     selectedLayer &&
-    selectedLayer.type === 'shape' &&
-    (selectedLayer.shapeType === 'custom-path' || (selectedLayer.points && selectedLayer.points.length >= 3))
+    selectedLayer.type === 'shape'
   );
 
   // Determine active points to display
   let points = [];
-  let isClosed = false;
   let originX = 0;
   let originY = 0;
 
   if (isDrawing) {
     points = penPath.points;
-    isClosed = false;
+    originX = 0;
+    originY = 0;
   } else if (isEditingShape) {
-    points = selectedLayer.points || [];
-    isClosed = true;
+    points =
+      selectedLayer.points && selectedLayer.points.length >= 2
+        ? selectedLayer.points
+        : convertShapeLayerToVectorPoints(selectedLayer);
     originX = selectedLayer.x || 0;
     originY = selectedLayer.y || 0;
   }
 
-  // Active selected node in document coordinates
-  const activeNode =
-    selectedNodeIndex !== null && points[selectedNodeIndex]
-      ? {
-        ...points[selectedNodeIndex],
-        docX: originX + points[selectedNodeIndex].x,
-        docY: originY + points[selectedNodeIndex].y,
-        docCp1: points[selectedNodeIndex].cp1
-          ? { x: originX + points[selectedNodeIndex].cp1.x, y: originY + points[selectedNodeIndex].cp1.y }
-          : null,
-        docCp2: points[selectedNodeIndex].cp2
-          ? { x: originX + points[selectedNodeIndex].cp2.x, y: originY + points[selectedNodeIndex].cp2.y }
-          : null,
-      }
-      : null;
+  // Points mapped into document coordinates
+  const docPoints = points.map((p) => ({
+    ...p,
+    x: originX + p.x,
+    y: originY + p.y,
+    cp1: p.cp1 ? { x: originX + p.cp1.x, y: originY + p.cp1.y } : undefined,
+    cp2: p.cp2 ? { x: originX + p.cp2.x, y: originY + p.cp2.y } : undefined,
+  }));
+
+  // Determine which node indices are selected
+  const effectiveSelectedIndices =
+    selectedNodeIndices && selectedNodeIndices.length > 0
+      ? selectedNodeIndices
+      : selectedNodeIndex !== null && selectedNodeIndex !== undefined
+        ? [selectedNodeIndex]
+        : [];
 
   return (
-    <div className={styles.overlayRoot} data-testid="vector-path-overlay" data-hovermode={penHoverMode || ''} data-drawing={isDrawing ? 'true' : 'false'} data-editing={isEditingShape ? 'true' : 'false'}>
+    <div
+      className={styles.overlayRoot}
+      data-testid="vector-path-overlay"
+      data-hovermode={penHoverMode || ''}
+      data-drawing={isDrawing ? 'true' : 'false'}
+      data-editing={isEditingShape ? 'true' : 'false'}
+    >
       <svg className={styles.svgLayer} aria-label="Vector path canvas overlay">
         {/* Render Live Path when Drawing */}
         {isDrawing && (
@@ -88,6 +115,7 @@ export function VectorPathOverlay({
                 return d;
               })()}
               className={styles.activePathLine}
+              data-testid="active-pen-path"
             />
 
             {/* Rubber-band preview line from last point to cursor */}
@@ -105,7 +133,7 @@ export function VectorPathOverlay({
 
         {/* Hovered Segment Add-Node Indicator */}
         {hoveredSegment && (
-          <g>
+          <g pointerEvents="none">
             <circle
               cx={hoveredSegment.projectedX}
               cy={hoveredSegment.projectedY}
@@ -117,252 +145,204 @@ export function VectorPathOverlay({
           </g>
         )}
 
-        {/* Render Anchor Point Nodes */}
+        {/* Shape body hit area and outline when editing shape layer */}
+        {isEditingShape && docPoints.length >= 2 && (
+          <g data-testid="shape-path-group">
+            {/* Wide hit area covering shape body for whole shape movement */}
+            <path
+              d={generateSvgPath(docPoints, true)}
+              fill="rgba(0, 0, 0, 0.001)"
+              stroke="transparent"
+              strokeWidth={Math.max(16, 16 / effZoom)}
+              style={{
+                cursor: activeTool === 'direct-selection' ? 'default' : 'inherit',
+                pointerEvents: activeTool === 'path-selection' || activeTool === 'direct-selection' ? 'all' : 'none',
+              }}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                onShapeBodyPointerDown?.(e);
+              }}
+              data-testid="shape-body-hit-area"
+              title="Drag shape body to move shape"
+            />
+
+            {/* Visible Vector Outline */}
+            <path
+              d={generateSvgPath(docPoints, true)}
+              className={styles.shapePathOutline}
+              data-testid="shape-outline-path"
+              style={{ pointerEvents: 'none' }}
+            />
+          </g>
+        )}
+
+        {/* Bézier Direction Handles for Selected Nodes */}
+        {effectiveSelectedIndices.map((sIdx) => {
+          const pt = docPoints[sIdx];
+          if (!pt) return null;
+          return (
+            <g key={`bezier-handles-${sIdx}`} data-testid="bezier-handles-group">
+              {/* Handle 1 (cp1) */}
+              {pt.cp1 && (
+                <g key={`handle-cp1-${sIdx}`}>
+                  <line
+                    x1={pt.x}
+                    y1={pt.y}
+                    x2={pt.cp1.x}
+                    y2={pt.cp1.y}
+                    className={styles.handleConnectorLine}
+                    pointerEvents="none"
+                  />
+                  {/* Invisible hit target for cp1 */}
+                  <circle
+                    cx={pt.cp1.x}
+                    cy={pt.cp1.y}
+                    r={handleHitRadius}
+                    fill="transparent"
+                    pointerEvents="all"
+                    cursor="grab"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      onHandlePointerDown?.(sIdx, 'cp1', e);
+                    }}
+                    data-testid={`bezier-handle-hit-cp1-${sIdx}`}
+                  />
+                  <circle
+                    cx={pt.cp1.x}
+                    cy={pt.cp1.y}
+                    className={styles.handleControlCircle}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      onHandlePointerDown?.(sIdx, 'cp1', e);
+                    }}
+                    data-testid="bezier-handle-cp1"
+                    title="Drag Bézier handle (cp1)"
+                  />
+                </g>
+              )}
+
+              {/* Handle 2 (cp2) */}
+              {pt.cp2 && (
+                <g key={`handle-cp2-${sIdx}`}>
+                  <line
+                    x1={pt.x}
+                    y1={pt.y}
+                    x2={pt.cp2.x}
+                    y2={pt.cp2.y}
+                    className={styles.handleConnectorLine}
+                    pointerEvents="none"
+                  />
+                  {/* Invisible hit target for cp2 */}
+                  <circle
+                    cx={pt.cp2.x}
+                    cy={pt.cp2.y}
+                    r={handleHitRadius}
+                    fill="transparent"
+                    pointerEvents="all"
+                    cursor="grab"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      onHandlePointerDown?.(sIdx, 'cp2', e);
+                    }}
+                    data-testid={`bezier-handle-hit-cp2-${sIdx}`}
+                  />
+                  <circle
+                    cx={pt.cp2.x}
+                    cy={pt.cp2.y}
+                    className={styles.handleControlCircle}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      onHandlePointerDown?.(sIdx, 'cp2', e);
+                    }}
+                    data-testid="bezier-handle-cp2"
+                    title="Drag Bézier handle (cp2)"
+                  />
+                </g>
+              )}
+            </g>
+          );
+        })}
+
+        {/* Render Anchor Point Nodes (On top of body & handles) */}
         {points.map((pt, idx) => {
           const docX = originX + pt.x;
           const docY = originY + pt.y;
-          const isSelected = selectedNodeIndex === idx;
+          const isSelected = effectiveSelectedIndices.includes(idx);
           const isFirstInDrawing = isDrawing && idx === 0;
-          const isCloseHovered = isFirstInDrawing && penHoverMode === 'close';
+          const canClose = isFirstInDrawing && points.length >= 3;
+          const isCloseHovered = isFirstInDrawing && (penHoverMode === 'close' || canClose);
+
+          const handleAnchorPointerDown = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (canClose) {
+              onClosePath?.();
+              return;
+            }
+            onAnchorPointerDown?.(idx, e);
+          };
+
+          const halfNodeSize = Math.max(4, 4 / effZoom);
+          const nodeSize = halfNodeSize * 2;
 
           return (
-            <g key={`anchor-${idx}`}>
-              {/* Close Ring Indicator on First Node when Hovered */}
+            <g
+              key={`anchor-${pt.id || idx}`}
+              onPointerDown={handleAnchorPointerDown}
+            >
+              {/* Close Ring Indicator on First Node when Close Ready */}
               {isCloseHovered && (
                 <circle
                   cx={docX}
                   cy={docY}
-                  r="10"
+                  r={Math.max(10, 10 / effZoom)}
                   className={styles.closeRingIndicator}
+                  pointerEvents="none"
                 />
               )}
 
-              {/* Anchor Square Node */}
-              <rect
-                x={docX - 4}
-                y={docY - 4}
-                width={8}
-                height={8}
-                className={`${styles.anchorNode} ${isSelected ? styles.anchorNodeSelected : ''} ${isCloseHovered ? styles.anchorNodeStartClose : ''}`}
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  onAnchorPointerDown?.(idx, e);
+              {/* Large Invisible Hit Target (Zoom Resilient Hit Area) */}
+              <circle
+                cx={docX}
+                cy={docY}
+                r={anchorHitRadius}
+                fill="transparent"
+                pointerEvents="all"
+                style={{
+                  cursor: canClose ? 'crosshair' : activeTool === 'direct-selection' ? 'default' : 'inherit',
                 }}
+                onPointerDown={handleAnchorPointerDown}
+                data-testid={`anchor-hit-target-${idx}`}
+                data-can-close={canClose ? 'true' : 'false'}
+              />
+
+              {/* Visible Anchor Square Handle */}
+              <rect
+                x={docX - halfNodeSize}
+                y={docY - halfNodeSize}
+                width={nodeSize}
+                height={nodeSize}
+                className={`${styles.anchorNode} ${isSelected ? styles.anchorNodeSelected : ''} ${isCloseHovered ? styles.anchorNodeStartClose : ''}`}
+                onPointerDown={handleAnchorPointerDown}
                 data-testid={`anchor-node-${idx}`}
+                data-node-selected={isSelected ? 'true' : 'false'}
+                data-start-anchor={isFirstInDrawing ? 'true' : 'false'}
+                data-can-close={canClose ? 'true' : 'false'}
                 title={
-                  isFirstInDrawing
+                  canClose
                     ? 'Click to close path'
-                    : `Anchor Point ${idx + 1} (${pt.type || 'corner'})`
+                    : isFirstInDrawing
+                      ? 'Starting Anchor'
+                      : `Anchor Point ${idx + 1} (${pt.type || 'corner'})${isSelected ? ' [Selected]' : ''}`
                 }
               />
             </g>
           );
         })}
-
-        {/* Render Bézier Handle Lines and Endpoints for Active Node */}
-        {activeNode && (
-          <g data-testid="bezier-handles-group">
-            {/* Handle 1 (cp1) */}
-            {activeNode.docCp1 && (
-              <>
-                <line
-                  x1={activeNode.docX}
-                  y1={activeNode.docY}
-                  x2={activeNode.docCp1.x}
-                  y2={activeNode.docCp1.y}
-                  className={styles.handleConnectorLine}
-                />
-                <circle
-                  cx={activeNode.docCp1.x}
-                  cy={activeNode.docCp1.y}
-                  className={styles.handleControlCircle}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    onHandlePointerDown?.(selectedNodeIndex, 'cp1', e);
-                  }}
-                  data-testid="bezier-handle-cp1"
-                  title="Drag Bézier handle (cp1)"
-                />
-              </>
-            )}
-
-            {/* Handle 2 (cp2) */}
-            {activeNode.docCp2 && (
-              <>
-                <line
-                  x1={activeNode.docX}
-                  y1={activeNode.docY}
-                  x2={activeNode.docCp2.x}
-                  y2={activeNode.docCp2.y}
-                  className={styles.handleConnectorLine}
-                />
-                <circle
-                  cx={activeNode.docCp2.x}
-                  cy={activeNode.docCp2.y}
-                  className={styles.handleControlCircle}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    onHandlePointerDown?.(selectedNodeIndex, 'cp2', e);
-                  }}
-                  data-testid="bezier-handle-cp2"
-                  title="Drag Bézier handle (cp2)"
-                />
-              </>
-            )}
-          </g>
-        )}
       </svg>
-
-      {/* Floating Node Conversion Bar near Selected Anchor Node */}
-      {isEditingShape && activeNode && (
-        <div
-          className={styles.floatingNodeBar}
-          style={{
-            left: `${activeNode.docX}px`,
-            top: `${activeNode.docY}px`,
-          }}
-          data-testid="floating-node-bar"
-        >
-          <button
-            type="button"
-            className={`${styles.floatingNodeBtn} ${styles.floatingNodeBtnActive}`}
-            title="Move Node"
-            aria-label="Move Node"
-          >
-            <Move size={13} />
-          </button>
-
-          <div className={styles.floatingDivider} />
-
-          {/* Corner Node */}
-          <button
-            type="button"
-            className={`${styles.floatingNodeBtn} ${activeNode.type === 'corner' ? styles.floatingNodeBtnActive : ''}`}
-            onClick={() => onConvertNodeType?.(selectedNodeIndex, 'corner')}
-            title="Convert to Corner Point (Sharp)"
-            aria-label="Corner Point"
-            data-testid="btn-node-corner"
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <rect x="5" y="5" width="14" height="14" rx="1" />
-            </svg>
-          </button>
-
-          {/* Smooth Node */}
-          <button
-            type="button"
-            className={`${styles.floatingNodeBtn} ${activeNode.type === 'smooth' ? styles.floatingNodeBtnActive : ''}`}
-            onClick={() => onConvertNodeType?.(selectedNodeIndex, 'smooth')}
-            title="Convert to Smooth Curve"
-            aria-label="Smooth Curve"
-            data-testid="btn-node-smooth"
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <path d="M4 18 C8 6, 16 6, 20 18" />
-              <circle cx="12" cy="10" r="2.5" fill="currentColor" />
-            </svg>
-          </button>
-
-          {/* Symmetric Node */}
-          <button
-            type="button"
-            className={`${styles.floatingNodeBtn} ${activeNode.type === 'symmetric' ? styles.floatingNodeBtnActive : ''}`}
-            onClick={() => onConvertNodeType?.(selectedNodeIndex, 'symmetric')}
-            title="Convert to Symmetrical Handles"
-            aria-label="Symmetrical Handles"
-            data-testid="btn-node-symmetric"
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <line x1="3" y1="12" x2="21" y2="12" />
-              <circle cx="3" cy="12" r="2" fill="currentColor" />
-              <circle cx="12" cy="12" r="2.5" fill="currentColor" />
-              <circle cx="21" cy="12" r="2" fill="currentColor" />
-            </svg>
-          </button>
-
-          <div className={styles.floatingDivider} />
-
-          {/* Delete Node */}
-          <button
-            type="button"
-            className={styles.floatingNodeBtn}
-            onClick={() => onDeleteNode?.(selectedNodeIndex)}
-            title="Delete Selected Anchor Point (Delete)"
-            aria-label="Delete Node"
-            data-testid="btn-delete-node"
-          >
-            <Trash2 size={13} color="#ef4444" />
-          </button>
-        </div>
-      )}
-
-      {/* Floating Tooltip Indicator when hovering segment or first anchor */}
-      {hoveredSegment && (
-        <div
-          className={styles.floatingTooltip}
-          style={{
-            left: `${hoveredSegment.projectedX}px`,
-            top: `${hoveredSegment.projectedY}px`,
-          }}
-        >
-          Add Node
-        </div>
-      )}
-
-      {isDrawing && penHoverMode === 'close' && points.length > 0 && (
-        <div
-          className={styles.floatingTooltip}
-          style={{
-            left: `${points[0].x}px`,
-            top: `${points[0].y}px`,
-          }}
-        >
-          Click to close path
-        </div>
-      )}
-
-      {/* Photoshop Shortcuts Cheatsheet Card (Top Right) */}
-      <div className={styles.cheatsheetCard} data-testid="pen-shortcuts-card">
-        <div className={styles.shortcutRow}>
-          <span className={styles.shortcutKeyBadge}>1 – 0</span>
-          <span className={styles.shortcutDesc}>Set opacity (10% – 100%)</span>
-        </div>
-        <div className={styles.shortcutRow}>
-          <span className={styles.shortcutKeyBadge}>Ctrl + Enter</span>
-          <span className={styles.shortcutDesc}>Convert to Selection</span>
-        </div>
-        <div className={styles.shortcutRow}>
-          <span className={styles.shortcutKeyBadge}>Ctrl + Delete</span>
-          <span className={styles.shortcutDesc}>Fill with Foreground Color</span>
-        </div>
-        <div className={styles.shortcutRow}>
-          <span className={styles.shortcutKeyBadge}>Ctrl + Alt</span>
-          <span className={styles.shortcutDesc}>Fill with Background Color</span>
-        </div>
-      </div>
-
-      {/* Feature Guide Checklist (Bottom Left) */}
-      <div className={styles.checklistCard} data-testid="pen-guide-checklist">
-        <div className={styles.checklistItem}>
-          <CheckCircle2 size={14} className={styles.checkIcon} />
-          <span>Pen tool creates a filled shape by default</span>
-        </div>
-        <div className={styles.checklistItem}>
-          <CheckCircle2 size={14} className={styles.checkIcon} />
-          <span>Click the first point to close and complete the shape</span>
-        </div>
-        <div className={styles.checklistItem}>
-          <CheckCircle2 size={14} className={styles.checkIcon} />
-          <span>Hover a node to add or delete node</span>
-        </div>
-        <div className={styles.checklistItem}>
-          <CheckCircle2 size={14} className={styles.checkIcon} />
-          <span>Edit nodes to adjust the shape</span>
-        </div>
-      </div>
     </div>
   );
 }
 
 export default VectorPathOverlay;
-

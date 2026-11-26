@@ -17,20 +17,21 @@ export function FilterDialog({
     }
   }, [filter]);
 
-  // Support Enter to Apply, Escape to Cancel
+  // Support Enter to Apply; Escape is disabled to prevent accidental dismissal
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
         onApply(filter, val);
       } else if (e.key === 'Escape') {
+        // Modal must not close on Escape
         e.preventDefault();
-        onClose();
+        e.stopPropagation();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [filter, val, onApply, onClose]);
+  }, [filter, val, onApply]);
 
   if (!filter) return null;
 
@@ -52,7 +53,7 @@ export function FilterDialog({
   };
 
   return (
-    <div className={styles.filterBackdrop} onClick={onClose} data-testid="filter-dialog-backdrop">
+    <div className={styles.filterBackdrop} data-testid="filter-dialog-backdrop">
       <div className={styles.filterDialog} onClick={(e) => e.stopPropagation()} data-testid="filter-dialog">
         <div className={styles.filterHeader}>
           <h3 className={styles.filterTitle}>{filter.label}</h3>

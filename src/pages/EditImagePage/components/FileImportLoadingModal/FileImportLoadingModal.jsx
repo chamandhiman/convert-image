@@ -22,7 +22,7 @@ function DocumentBadgeIcon({ ext = 'PSD' }) {
       <path
         d="M8 2H28L40 14V46C40 48.2091 38.2091 50 36 50H8C5.79086 50 4 48.2091 4 46V6C4 3.79086 5.79086 2 8 2Z"
         fill="#FFFFFF"
-        stroke="#7C3AED"
+        stroke="#b8b8b8"
         strokeWidth="2.75"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -30,13 +30,13 @@ function DocumentBadgeIcon({ ext = 'PSD' }) {
       {/* Fold corner path */}
       <path
         d="M28 2V14H40"
-        stroke="#7C3AED"
+        stroke="#b8b8b8"
         strokeWidth="2.75"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       {/* Centered file type pill badge */}
-      <rect x="11" y="24" width="22" height="12" rx="3.5" fill="#7C3AED" />
+      <rect x="11" y="24" width="22" height="12" rx="3.5" fill="#ffffff" />
       <text
         x="22"
         y="33"
@@ -69,17 +69,19 @@ export function FileImportLoadingModal({
   status = 'Parsing layers...',
   onCancel,
 }) {
-  // ESC key support to cancel
+  // Escape is disabled to prevent accidental dismissal
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        onCancel?.();
+        // Modal must not close on Escape
+        e.preventDefault();
+        e.stopPropagation();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onCancel]);
+  }, [isOpen]);
 
   // Determine file extension for badge
   const fileExt = useMemo(() => {

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Files, X, Save, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { Files, X, Save, AlertCircle, Loader2 } from 'lucide-react';
 import styles from './SaveProjectModal.module.css';
 
 export function SaveProjectModal({
@@ -36,13 +36,14 @@ export function SaveProjectModal({
     }
   }, [isOpen, defaultFileName]);
 
-  // Handle Enter to Save, Escape to Cancel
+  // Handle Enter to Save; Escape is disabled to prevent accidental dismissal
   useEffect(() => {
     function handleKeyDown(e) {
       if (!isOpen || isSaving) return;
       if (e.key === 'Escape') {
+        // Modal must not close on Escape
         e.preventDefault();
-        onClose();
+        e.stopPropagation();
       } else if (e.key === 'Enter') {
         e.preventDefault();
         handleSubmit(e);
@@ -67,7 +68,6 @@ export function SaveProjectModal({
   return (
     <div
       className={styles.modalBackdrop}
-      onClick={!isSaving ? onClose : undefined}
       role="dialog"
       aria-modal="true"
       aria-labelledby="save-project-title"
@@ -85,7 +85,7 @@ export function SaveProjectModal({
                 Save Project As
               </h2>
               <p className={styles.modalSubtitle}>
-                Export genuine layered Adobe Photoshop (.psd) project
+                Save your editable layered Photoshop (.psd) project
               </p>
             </div>
           </div>
@@ -129,42 +129,8 @@ export function SaveProjectModal({
               <span className={styles.extBadge}>.psd</span>
             </div>
             <p className={styles.hintText}>
-              Default format: Adobe Photoshop Document (*.psd)
+              Format: Adobe Photoshop Document (*.psd)
             </p>
-          </div>
-
-          <div className={styles.featuresCard}>
-            <h4 className={styles.featuresTitle}>Preserved Project Structure</h4>
-            <div className={styles.featuresList}>
-              <div className={styles.featureItem}>
-                <CheckCircle2 size={14} className={styles.checkIcon} />
-                <span>All independent layers (images, text, shapes, blanks)</span>
-              </div>
-              <div className={styles.featureItem}>
-                <CheckCircle2 size={14} className={styles.checkIcon} />
-                <span>Editable text layers &amp; vector shape metadata</span>
-              </div>
-              <div className={styles.featureItem}>
-                <CheckCircle2 size={14} className={styles.checkIcon} />
-                <span>Layer effects: Drop Shadow, Stroke, Overlay, Glow</span>
-              </div>
-              <div className={styles.featureItem}>
-                <CheckCircle2 size={14} className={styles.checkIcon} />
-                <span>Photoshop blend modes, layer opacity &amp; visibility</span>
-              </div>
-              <div className={styles.featureItem}>
-                <CheckCircle2 size={14} className={styles.checkIcon} />
-                <span>Layer masks, clipping masks &amp; group hierarchy</span>
-              </div>
-            </div>
-
-            {documentStats && (
-              <div className={styles.statsSummary}>
-                <span>Canvas: {documentStats.width} × {documentStats.height} px</span>
-                <span>•</span>
-                <span>{documentStats.layersCount} layer{documentStats.layersCount === 1 ? '' : 's'}</span>
-              </div>
-            )}
           </div>
 
           {/* Footer */}
@@ -174,6 +140,7 @@ export function SaveProjectModal({
               className={styles.cancelBtn}
               onClick={onClose}
               disabled={isSaving}
+              data-testid="btn-cancel-save-project-footer"
             >
               Cancel
             </button>
@@ -186,12 +153,12 @@ export function SaveProjectModal({
               {isSaving ? (
                 <>
                   <Loader2 size={15} className={styles.spinnerIcon} />
-                  <span>Exporting PSD...</span>
+                  <span>Saving PSD...</span>
                 </>
               ) : (
                 <>
                   <Save size={15} />
-                  <span>Save Project</span>
+                  <span>Save</span>
                 </>
               )}
             </button>

@@ -8,8 +8,8 @@
   height: 35px;
   min-height: 35px;
   max-height: 35px;
-  background-color: #f1f5f9;
-  border-bottom: 1px solid #e2e8f0;
+  background-color: var(--ed-bg-surface-alt, #383838);
+  border-bottom: 1px solid var(--ed-border, #303030);
   box-sizing: border-box;
   user-select: none;
   padding: 0 4px;
@@ -40,13 +40,13 @@
   gap: 6px;
   height: 29px;
   padding: 0 10px;
-  background-color: #e2e8f0;
-  border: 1px solid #cbd5e1;
+  background-color: var(--ed-bg-surface-alt, #383838);
+  border: 1px solid var(--ed-border, #303030);
   border-bottom: none;
   border-radius: 6px 6px 0 0;
   font-size: 0.8rem;
   font-weight: 500;
-  color: #475569;
+  color: var(--ed-text-secondary, #C0C0C0);
   cursor: pointer;
   transition: all 0.12s ease;
   white-space: nowrap;
@@ -56,33 +56,33 @@
 }
 
 .docTab:hover {
-  background-color: #ede9fe;
-  color: #1e293b;
+  background-color: var(--ed-bg-hover, #505050);
+  color: var(--ed-text-primary, #ffffff);
 }
 
 /* Active Document Tab */
 .docTabActive {
-  background-color: #ffffff;
-  color: #0f172a;
+  background-color: var(--ed-bg-surface, #444444);
+  color: var(--ed-text-primary, #ffffff);
   font-weight: 600;
-  border-color: #cbd5e1;
-  border-top: 2px solid #7c3aed;
-  box-shadow: 0 -1px 3px rgba(124, 58, 237, 0.08);
+  border-color: var(--ed-border, #303030);
+  border-top: 2px solid var(--ed-text-primary, #ffffff);
+  box-shadow: none;
   height: 31px; /* Slightly taller to connect with toolbar below */
   z-index: 2;
 }
 
 /* Tab Drag-Over Reorder Target */
 .docTabReorderTarget {
-  border-left: 2px solid #7c3aed;
-  background-color: #ede9fe;
+  border-left: 2px solid #ffffff;
+  background-color: #2e2e2e;
 }
 
 /* Tab Drag-Over Layer Target (Cross-document layer transfer) */
 .docTabLayerHover {
-  background-color: #f5f0ff !important;
-  border-color: #7c3aed !important;
-  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.3) !important;
+  background-color: #2e2e2e !important;
+  border-color: #ffffff !important;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.2) !important;
   animation: pulseLayerHover 0.8s infinite alternate;
 }
 
@@ -96,7 +96,7 @@
 }
 
 .tabIcon {
-  color: #7c3aed;
+  color: #b8b8b8;
   flex-shrink: 0;
 }
 
@@ -121,7 +121,7 @@
   background: transparent;
   border: none;
   cursor: pointer;
-  color: #94a3b8;
+  color: var(--ed-text-muted, #94a3b8);
   padding: 2px;
   border-radius: 4px;
   display: flex;
@@ -141,7 +141,7 @@
 .navScrollBtn {
   background: transparent;
   border: none;
-  color: #64748b;
+  color: var(--ed-text-secondary, #64748b);
   cursor: pointer;
   padding: 2px 4px;
   border-radius: 4px;
@@ -153,8 +153,8 @@
 }
 
 .navScrollBtn:hover {
-  background-color: #e2e8f0;
-  color: #0f172a;
+  background-color: var(--ed-bg-main, #e2e8f0);
+  color: var(--ed-text-primary, #0f172a);
 }
 
 /* New Tab Button (+) */
@@ -165,8 +165,8 @@
 
 .newTabBtn {
   background: transparent;
-  border: 1px dashed #cbd5e1;
-  color: #64748b;
+  border: 1px dashed var(--ed-border-strong, #cbd5e1);
+  color: var(--ed-text-secondary, #64748b);
   cursor: pointer;
   width: 24px;
   height: 24px;
@@ -178,9 +178,9 @@
 }
 
 .newTabBtn:hover {
-  background-color: #ede9fe;
-  color: #7c3aed;
-  border-color: #7c3aed;
+  background-color: #2e2e2e;
+  color: #ffffff;
+  border-color: #4a4a4a;
 }
 
 /* New Document Popover Menu */
@@ -188,10 +188,10 @@
   position: absolute;
   top: 30px;
   left: 0;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: #202020;
+  border: 1px solid #383838;
   border-radius: 8px;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
   padding: 4px;
   display: flex;
   flex-direction: column;
@@ -206,7 +206,7 @@
   padding: 6px 10px;
   font-size: 0.8rem;
   font-weight: 500;
-  color: #334155;
+  color: var(--ed-text-primary, #f5f5f5);
   background: transparent;
   border: none;
   border-radius: 5px;
@@ -216,12 +216,12 @@
 }
 
 .newDocMenuItem:hover {
-  background: #f5f0ff;
-  color: #7c3aed;
+  background: #2e2e2e;
+  color: #ffffff;
 }
 
 .menuItemIcon {
-  color: #7c3aed;
+  color: #ffffff;
 }
 
 /* Right Section */
@@ -236,8 +236,8 @@
 .docCountBadge {
   font-size: 0.7rem;
   font-weight: 600;
-  color: #64748b;
-  background: #e2e8f0;
+  color: var(--ed-text-secondary, #64748b);
+  background: var(--ed-bg-main, #e2e8f0);
   padding: 2px 6px;
   border-radius: 10px;
   letter-spacing: 0.02em;
@@ -246,7 +246,7 @@
 .closeAllBtn {
   background: transparent;
   border: none;
-  color: #64748b;
+  color: var(--ed-text-secondary, #64748b);
   font-size: 0.75rem;
   font-weight: 500;
   cursor: pointer;

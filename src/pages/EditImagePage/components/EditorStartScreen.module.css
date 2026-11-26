@@ -36,8 +36,8 @@
 }
 
 .optionCard {
-  background: #ffffff;
-  border: 1.5px solid #ede9fe;
+  background: var(--ed-bg-surface, #ffffff);
+  border: 1.5px solid #2c2c2c;
   border-radius: 20px;
   width: 330px;
   max-width: 340px;
@@ -49,7 +49,7 @@
   align-items: center;
   justify-content: space-between;
   text-align: center;
-  box-shadow: 0 10px 28px -4px rgba(124, 58, 237, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 10px 28px -4px rgba(0, 0, 0, 0.4), 0 2px 6px rgba(0, 0, 0, 0.04);
   transition: all 0.2s ease;
   box-sizing: border-box;
   position: relative;
@@ -57,13 +57,13 @@
 
 .optionCard:hover {
   transform: translateY(-2px);
-  border-color: #c4b5fd;
-  box-shadow: 0 14px 32px -4px rgba(124, 58, 237, 0.16), 0 4px 8px rgba(0, 0, 0, 0.05);
+  border-color: #444444;
+  box-shadow: 0 14px 32px -4px rgba(0, 0, 0, 0.4), 0 4px 8px rgba(0, 0, 0, 0.05);
 }
 
 .optionCardDrag {
-  border-color: #7c3aed;
-  background: #faf8ff;
+  border-color: var(--ed-accent, var(--ed-accent, #ffffff));
+  background: #222222;
   transform: scale(1.02);
 }
 
@@ -93,14 +93,14 @@
 .blobGlow {
   position: absolute;
   inset: 0;
-  background: #f3e8ff;
+  background: var(--ed-accent-soft, #282828);
   border-radius: 40% 60% 70% 30% / 40% 50% 60% 50%;
 }
 
 .blobGlowAlt {
   position: absolute;
   inset: 0;
-  background: #f3e8ff;
+  background: var(--ed-accent-soft, #282828);
   border-radius: 60% 40% 30% 70% / 50% 60% 40% 50%;
 }
 
@@ -112,14 +112,14 @@
 .cardHeading {
   font-size: 1.25rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--ed-text-primary, #0f172a);
   margin: 0 0 0.35rem 0;
   letter-spacing: -0.01em;
 }
 
 .cardDesc {
   font-size: 0.85rem;
-  color: #64748b;
+  color: var(--ed-text-secondary, #64748b);
   margin: 0 0 0.65rem 0;
   line-height: 1.4;
 }
@@ -127,11 +127,11 @@
 .cardPillBadge {
   font-size: 0.72rem;
   font-weight: 600;
-  color: #7c3aed;
-  background: #f5f3ff;
+  color: var(--ed-accent, #ffffff);
+  background: var(--ed-accent-soft, #252525);
   padding: 0.25rem 0.75rem;
   border-radius: 9999px;
-  border: 1px solid rgba(124, 58, 237, 0.15);
+  border: 1px solid rgba(0, 0, 0, 0.4);
   display: inline-block;
   margin-bottom: 0.5rem;
   letter-spacing: 0.01em;
@@ -142,7 +142,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  background: linear-gradient(135deg, #7c3aed 0%, #9333ea 100%);
+  background: #2b2b2b;
   color: #ffffff;
   border: none;
   border-radius: 12px;
@@ -152,15 +152,15 @@
   font-weight: 600;
   cursor: pointer;
   transition: all 0.18s ease;
-  box-shadow: 0 3px 12px rgba(124, 58, 237, 0.28);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4);
   width: 100%;
   max-width: 170px;
   font-family: inherit;
 }
 
 .primaryActionBtn:hover {
-  background: linear-gradient(135deg, #6d28d9 0%, #7e22ce 100%);
-  box-shadow: 0 5px 16px rgba(124, 58, 237, 0.38);
+  background: linear-gradient(135deg, #e0e0e0 0%, #7e22ce 100%);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.4);
   transform: translateY(-1px);
 }
 
@@ -187,9 +187,9 @@
 }
 
 .modalCard {
-  background: #ffffff;
+  background: var(--ed-bg-surface, #ffffff);
   border-radius: 18px;
-  box-shadow: 0 20px 45px -10px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(124, 58, 237, 0.1);
+  box-shadow: 0 20px 45px -10px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.4);
   width: 100%;
   max-width: 490px;
   overflow: hidden;
@@ -216,33 +216,33 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: #f5f0ff;
-  border: 1px solid rgba(124, 58, 237, 0.2);
+  background: #252525;
+  border: 1px solid rgba(0, 0, 0, 0.4);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #7c3aed;
+  color: var(--ed-accent, #ffffff);
   flex-shrink: 0;
 }
 
 .modalTitle {
   font-size: 1.05rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--ed-text-primary, #0f172a);
   margin: 0;
   letter-spacing: -0.01em;
 }
 
 .modalSubtitle {
   font-size: 0.75rem;
-  color: #64748b;
+  color: var(--ed-text-secondary, #64748b);
   margin: 0.15rem 0 0 0;
 }
 
 .closeBtn {
   background: transparent;
   border: none;
-  color: #94a3b8;
+  color: var(--ed-text-muted, #94a3b8);
   cursor: pointer;
   padding: 0.35rem;
   border-radius: 8px;
@@ -253,8 +253,8 @@
 }
 
 .closeBtn:hover {
-  background: #ede9fe;
-  color: #0f172a;
+  background: #2c2c2c;
+  color: var(--ed-text-primary, #0f172a);
 }
 
 .modalBody {
@@ -273,7 +273,7 @@
 .sectionLabel {
   font-size: 0.8125rem;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--ed-text-primary, #1e293b);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -295,34 +295,34 @@
   flex-direction: column;
   align-items: flex-start;
   padding: 0.5rem 0.65rem;
-  border: 1.5px solid #e8e5f2;
+  border: 1.5px solid var(--ed-border, #e8e5f2);
   border-radius: 9px;
-  background: #ffffff;
+  background: var(--ed-bg-surface, #ffffff);
   cursor: pointer;
   transition: all 0.15s ease;
   text-align: left;
 }
 
 .presetBtn:hover {
-  border-color: #c4b5fd;
+  border-color: #444444;
   background: #fbfaff;
 }
 
 .presetBtnActive {
-  border-color: #7c3aed !important;
-  background: #f5f0ff !important;
-  box-shadow: 0 0 0 1px #7c3aed;
+  border-color: var(--ed-accent, var(--ed-accent, #ffffff)) !important;
+  background: #252525 !important;
+  box-shadow: 0 0 0 1px #ffffff;
 }
 
 .presetLabel {
   font-size: 0.8125rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--ed-text-primary, #0f172a);
 }
 
 .presetSub {
   font-size: 0.6875rem;
-  color: #64748b;
+  color: var(--ed-text-secondary, #64748b);
   margin-top: 0.15rem;
 }
 
@@ -336,8 +336,8 @@
   display: flex;
   align-items: center;
   flex: 1;
-  background: #f8fafc;
-  border: 1.5px solid #e2e8f0;
+  background: var(--ed-bg-surface-alt, #f8fafc);
+  border: 1.5px solid var(--ed-border, #e2e8f0);
   border-radius: 9px;
   padding: 0 0.65rem;
   height: 38px;
@@ -345,15 +345,15 @@
 }
 
 .dimInputGroup:focus-within {
-  border-color: #7c3aed;
-  background: #ffffff;
-  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.12);
+  border-color: var(--ed-accent, var(--ed-accent, #ffffff));
+  background: var(--ed-bg-surface, #ffffff);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.4);
 }
 
 .inputPrefix {
   font-size: 0.75rem;
   font-weight: 600;
-  color: #64748b;
+  color: var(--ed-text-secondary, #64748b);
   margin-right: 0.4rem;
 }
 
@@ -364,20 +364,20 @@
   width: 100%;
   font-size: 0.875rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--ed-text-primary, #0f172a);
   font-family: inherit;
 }
 
 .inputSuffix {
   font-size: 0.75rem;
-  color: #94a3b8;
+  color: var(--ed-text-muted, #94a3b8);
   margin-left: 0.3rem;
 }
 
 .dimTimes {
   font-size: 1rem;
   font-weight: 700;
-  color: #94a3b8;
+  color: var(--ed-text-muted, #94a3b8);
 }
 
 .transparencyCheckRow {
@@ -390,12 +390,12 @@
   gap: 0.5rem;
   cursor: pointer;
   font-size: 0.8125rem;
-  color: #334155;
+  color: var(--ed-text-primary, #334155);
   user-select: none;
 }
 
 .checkboxInput {
-  accent-color: #7c3aed;
+  accent-color: var(--ed-accent, #ffffff);
   width: 16px;
   height: 16px;
   cursor: pointer;
@@ -431,7 +431,7 @@
 }
 
 .colorChipActive {
-  box-shadow: 0 0 0 2px #7c3aed, 0 1px 3px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 0 0 2px #ffffff, 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
 .customColorWrap {
@@ -443,7 +443,7 @@
 
 .customColorLabel {
   font-size: 0.75rem;
-  color: #64748b;
+  color: var(--ed-text-secondary, #64748b);
   font-weight: 500;
 }
 
@@ -460,7 +460,7 @@
 .hexCode {
   font-family: ui-monospace, monospace;
   font-size: 0.6875rem;
-  color: #64748b;
+  color: var(--ed-text-secondary, #64748b);
   font-weight: 600;
 }
 
@@ -475,9 +475,9 @@
 }
 
 .cancelBtn {
-  background: #ffffff;
-  border: 1.5px solid #e2e8f0;
-  color: #475569;
+  background: var(--ed-bg-surface, #ffffff);
+  border: 1.5px solid var(--ed-border, #e2e8f0);
+  color: var(--ed-text-secondary, #475569);
   border-radius: 9px;
   height: 36px;
   padding: 0 1rem;
@@ -488,15 +488,15 @@
 }
 
 .cancelBtn:hover {
-  background: #f8fafc;
-  color: #0f172a;
+  background: var(--ed-bg-surface-alt, #f8fafc);
+  color: var(--ed-text-primary, #0f172a);
 }
 
 .submitBtn {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  background: linear-gradient(135deg, #7c3aed 0%, #9333ea 100%);
+  background: #2b2b2b;
   color: #ffffff;
   border: none;
   border-radius: 9px;
@@ -506,10 +506,10 @@
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
-  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.28);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
 .submitBtn:hover {
-  background: linear-gradient(135deg, #6d28d9 0%, #7e22ce 100%);
-  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.38);
+  background: linear-gradient(135deg, #e0e0e0 0%, #7e22ce 100%);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
 }

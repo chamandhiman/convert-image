@@ -1,8 +1,23 @@
 import { useState, useRef, useEffect } from 'react';
-import { Minus, Plus, Maximize, ChevronDown } from 'lucide-react';
+import {
+  Minus,
+  Plus,
+  Maximize,
+  ChevronDown,
+  FileImage,
+  X,
+} from 'lucide-react';
 import styles from './BottomStatusBar.module.css';
 
 export function BottomStatusBar({
+  documents = [],
+  activeDocumentId,
+  activeDocumentName,
+  isDirty = false,
+  onSelectDocument,
+  onCloseDocument,
+  onNewBlankCanvas,
+  onNewDocument,
   currentWidth = 0,
   currentHeight = 0,
   zoom = 1,
@@ -11,7 +26,9 @@ export function BottomStatusBar({
 }) {
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const zoomMenuRef = useRef(null);
+  const tabsContainerRef = useRef(null);
 
+  // Close zoom menu on outside click
   useEffect(() => {
     function handleClickOutside(e) {
       if (zoomMenuRef.current && !zoomMenuRef.current.contains(e.target)) {
@@ -23,6 +40,43 @@ export function BottomStatusBar({
       return () => document.removeEventListener('mousedown', handleClickOutside);
     }
   }, [zoomMenuOpen]);
+
+  // Close on Escape key
+  useEffect(() => {
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') {
+        setZoomMenuOpen(false);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // When activeDocumentId changes, scroll active tab into view smoothly
+  useEffect(() => {
+    if (!tabsContainerRef.current) return;
+    const activeTabEl = tabsContainerRef.current.querySelector('[data-active="true"]');
+    if (activeTabEl && typeof activeTabEl.scrollIntoView === 'function') {
+      activeTabEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    }
+  }, [activeDocumentId]);
+
+  const activeDoc = documents.find((d) => d.id === activeDocumentId);
+  const activeName = activeDocumentName || activeDoc?.name || 'Untitled-1.png';
+  const docIsDirty = isDirty || Boolean(activeDoc?.isDirty);
+
+  // Normalize list of open documents as horizontal tabs
+  const docList = documents.length > 0
+    ? documents
+    : [
+      {
+        id: activeDocumentId || 'default-doc',
+        name: activeName,
+        isDirty: docIsDirty,
+        width: currentWidth,
+        height: currentHeight,
+      },
+    ];
 
   const totalPixels = (currentWidth || 0) * (currentHeight || 0);
   const megapixels = totalPixels > 0 ? (totalPixels / 1000000).toFixed(2) : '0.00';
@@ -40,13 +94,105 @@ export function BottomStatusBar({
 
   return (
     <footer className={styles.statusBar} data-testid="bottom-status-bar" role="contentinfo">
-      {/* Left: Dimensions and Megapixels */}
-      <div className={styles.leftStats} data-testid="status-bar-dimensions">
-        <span className={styles.statItem}>
+      {/* Left: Document tabs side by side, dimensions, and megapixels */}
+      <div className={styles.leftStats} data-testid="status-bar-info">
+        {/* Horizontal Document Tabs Container */}
+        <div
+          ref={tabsContainerRef}
+          className={styles.docTabsContainer}
+          data-testid="status-doc-tabs-container"
+          role="tablist"
+          aria-label="Open documents"
+        >
+          {docList.map((doc) => {
+            const isActive = doc.id === activeDocumentId || docList.length === 1;
+            const displayName = isActive && activeDocumentName ? activeDocumentName : doc.name;
+            const itemIsDirty = isActive ? docIsDirty : Boolean(doc.isDirty);
+
+            return (
+              <div
+                key={doc.id}
+                role="tab"
+                aria-selected={isActive}
+                tabIndex={0}
+                className={`${styles.docTab} ${isActive ? styles.docTabActive : styles.docTabInactive}`}
+                onClick={() => onSelectDocument?.(doc.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectDocument?.(doc.id);
+                  }
+                }}
+                data-testid={`status-doc-tab-${doc.id}`}
+                data-active={isActive ? 'true' : 'false'}
+                title={`${displayName}${itemIsDirty ? ' • (unsaved)' : ''}`}
+              >
+                <FileImage
+                  size={14}
+                  className={isActive ? styles.tabIconActive : styles.tabIconInactive}
+                />
+                <span
+                  className={styles.tabName}
+                  data-testid={isActive ? 'status-doc-name' : `status-doc-name-${doc.id}`}
+                  title={displayName}
+                >
+                  {displayName}
+                </span>
+                {itemIsDirty && (
+                  <span
+                    className={styles.tabDirtyDot}
+                    title="Unsaved changes"
+                    data-testid="status-doc-dirty"
+                  >
+                    *
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className={`${styles.tabCloseBtn} ${isActive ? styles.tabCloseBtnActive : styles.tabCloseBtnInactive
+                    }`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onCloseDocument?.(doc.id, e);
+                  }}
+                  title={`Close ${displayName}`}
+                  aria-label={`Close ${displayName}`}
+                  data-testid={`status-doc-close-${doc.id}`}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            );
+          })}
+          {(onNewBlankCanvas || onNewDocument) && (
+            <button
+              type="button"
+              className={styles.newDocTabBtn}
+              onClick={() => (onNewBlankCanvas || onNewDocument)?.()}
+              title="New Document"
+              aria-label="Create New Document"
+              data-testid="status-doc-new-btn"
+            >
+              <Plus size={13} />
+            </button>
+          )}
+        </div>
+
+        {/* Divider */}
+        <span className={styles.statDivider}>|</span>
+
+        {/* Document Dimensions */}
+        <span className={styles.statItem} data-testid="status-bar-dimensions">
           {currentWidth || 0} × {currentHeight || 0} px
         </span>
+
+        {/* Divider */}
         <span className={styles.statDivider}>|</span>
-        <span className={styles.statItem}>{megapixels} MP</span>
+
+        {/* Megapixels */}
+        <span className={styles.statItem} data-testid="status-bar-megapixels">
+          {megapixels} MP
+        </span>
       </div>
 
       {/* Right: Zoom Out, Zoom Percentage Dropdown, Zoom In, Fullscreen */}
@@ -83,9 +229,8 @@ export function BottomStatusBar({
                 <button
                   key={z}
                   type="button"
-                  className={`${styles.zoomMenuItem} ${
-                    Math.round(z * 100) === zoomPct ? styles.zoomMenuItemActive : ''
-                  }`}
+                  className={`${styles.zoomMenuItem} ${Math.round(z * 100) === zoomPct ? styles.zoomMenuItemActive : ''
+                    }`}
                   onClick={() => {
                     onZoomChange?.(z);
                     setZoomMenuOpen(false);
@@ -138,4 +283,3 @@ export function BottomStatusBar({
 }
 
 export default BottomStatusBar;
-

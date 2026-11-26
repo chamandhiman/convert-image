@@ -7,10 +7,7 @@ import {
   ToolTopBar,
   ToolImageGrid,
   ToolImageCard,
-  ToolResultGrid,
-  ToolResultCard,
   ToolProcessingState,
-  ToolResultToolbar,
 } from '@/components/ui/tool-ui';
 import { Button } from '@/components/ui/Button';
 import { IconCompress } from '@/components/ui/Icons/Icons';
@@ -25,10 +22,12 @@ import {
   buildOutputFilename,
   downloadBlob,
 } from '@/utils/imageProcessor';
+import { createZipBlob } from '@/utils/zip';
 import { consumePendingToolInput } from '@/utils/toolStateBridge';
 import { trackImageUpload, trackImageConvert, trackImageDownload } from '@/utils/analytics';
 
 import CompressContent from './CompressContent';
+import CompressResults from './CompressResults';
 import styles from './CompressPage.module.css';
 
 const PHASE = {
@@ -194,6 +193,32 @@ function CompressPage({ embedded, embeddedOnly }) {
     });
   }, [queueItems, outputFormat, quality]);
 
+  const handleDownloadZip = useCallback(async () => {
+    const completedItems = queueItems.filter((item) => item.status === 'complete' && item.result);
+    if (completedItems.length === 0) return;
+
+    if (completedItems.length === 1) {
+      handleDownload(completedItems[0]);
+      return;
+    }
+
+    try {
+      const files = completedItems.map((item) => ({
+        name: buildOutputFilename(item.meta?.name || item.file?.name || 'compressed', outputFormat, quality / 100),
+        blob: item.result.blob,
+      }));
+      const zipBlob = await createZipBlob(files, 'compressed-images.zip');
+      downloadBlob(zipBlob, 'compressed-images.zip');
+      trackImageDownload({
+        tool: 'compress_image',
+        outputFormat: outputFormat,
+        isBatch: true,
+      });
+    } catch (e) {
+      handleDownloadAll();
+    }
+  }, [queueItems, outputFormat, quality, handleDownload, handleDownloadAll]);
+
   const handleStartAgain = useCallback(() => {
     cleanup();
     setQuality(80);
@@ -243,131 +268,114 @@ function CompressPage({ embedded, embeddedOnly }) {
         ) : (
           <div className={styles.workspaceSurface}>
             {phase === PHASE.DONE ? (
-              <ToolResultToolbar
-                completedCount={completedCount}
-                totalCount={queueItems.length}
-                totalSize={formatFileSize(totalSize)}
+              <CompressResults
+                queueItems={queueItems}
+                onDownloadSingle={handleDownload}
                 onDownloadAll={handleDownloadAll}
-                onDownloadZip={handleDownloadAll}
+                onDownloadZip={handleDownloadZip}
                 onStartAgain={handleStartAgain}
-                startAgainLabel="Compress Another"
-                downloadZipLabel="Download All"
               />
             ) : (
-              <ToolTopBar
-                itemCount={queueItems.length}
-                totalSize={totalSize}
-                onAddMore={handleFilesChange}
-                onClearAll={handleClear}
-                addMoreAccept={ACCEPT_STRING}
-              />
-            )}
+              <>
+                <ToolTopBar
+                  itemCount={queueItems.length}
+                  totalSize={totalSize}
+                  onAddMore={handleFilesChange}
+                  onClearAll={handleClear}
+                  addMoreAccept={ACCEPT_STRING}
+                />
 
-            {phase !== PHASE.DONE && (
-              <div className={styles.controlBar}>
-                <div className={styles.controlBarLeft}>
-                  <div className={styles.controlGroup}>
-                    <label className={styles.controlLabel} htmlFor="output-format">
-                      Output format
-                    </label>
-                    <select
-                      id="output-format"
-                      className={styles.select}
-                      value={outputFormat}
-                      onChange={(e) => setOutputFormat(e.target.value)}
-                    >
-                      {OUTPUT_FORMATS.map((f) => (
-                        <option key={f.value} value={f.value}>
-                          {f.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className={styles.controlGroup}>
-                    <div className={styles.sliderHeader}>
-                      <label className={styles.controlLabel} htmlFor="quality-slider">
-                        Quality
+                <div className={styles.controlBar}>
+                  <div className={styles.controlBarLeft}>
+                    <div className={styles.controlGroup}>
+                      <label className={styles.controlLabel} htmlFor="output-format">
+                        Output format
                       </label>
-                      <output className={styles.qualityValue}>{quality}%</output>
+                      <select
+                        id="output-format"
+                        className={styles.select}
+                        value={outputFormat}
+                        onChange={(e) => setOutputFormat(e.target.value)}
+                      >
+                        {OUTPUT_FORMATS.map((f) => (
+                          <option key={f.value} value={f.value}>
+                            {f.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                    <input
-                      id="quality-slider"
-                      type="range"
-                      min="10"
-                      max="100"
-                      step="1"
-                      value={quality}
-                      onChange={(e) => setQuality(Number(e.target.value))}
-                      className={styles.slider}
-                      disabled={!isLossy}
-                    />
-                    {!isLossy && (
-                      <p className={styles.controlHint}>
-                        PNG is lossless — quality setting does not apply.
-                      </p>
-                    )}
+
+                    <div className={styles.controlGroup}>
+                      <div className={styles.sliderHeader}>
+                        <label className={styles.controlLabel} htmlFor="quality-slider">
+                          Quality
+                        </label>
+                        <output className={styles.qualityValue}>{quality}%</output>
+                      </div>
+                      <input
+                        id="quality-slider"
+                        type="range"
+                        min="10"
+                        max="100"
+                        step="1"
+                        value={quality}
+                        onChange={(e) => setQuality(Number(e.target.value))}
+                        className={styles.slider}
+                        disabled={!isLossy}
+                      />
+                      {!isLossy && (
+                        <p className={styles.controlHint}>
+                          PNG is lossless — quality setting does not apply.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className={styles.controlBarRight}>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon={<IconCompress />}
+                      onClick={handleCompress}
+                      disabled={phase === PHASE.COMPRESSING}
+                    >
+                      {phase === PHASE.COMPRESSING ? 'Compressing…' : 'Compress Images'}
+                    </Button>
                   </div>
                 </div>
 
-                <div className={styles.controlBarRight}>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    icon={<IconCompress />}
-                    onClick={handleCompress}
-                    disabled={phase === PHASE.COMPRESSING}
-                  >
-                    {phase === PHASE.COMPRESSING ? 'Compressing…' : 'Compress Images'}
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {phase === PHASE.COMPRESSING && (
-              <ToolProcessingState label="Compressing your images" current={processingIndex} total={queueItems.length} />
-            )}
-
-            {phase === PHASE.ERROR && error && (
-              <div className={styles.errorBlock} role="alert">
-                <p className={styles.errorTitle}>Compression Error</p>
-                <p className={styles.errorText}>{error}</p>
-                <button type="button" className={styles.btnSecondary} onClick={handleClear}>
-                  Try another image
-                </button>
-              </div>
-            )}
-
-            {phase !== PHASE.DONE && (
-              <ToolImageGrid>
-                {queueItems.map((item) => (
-                  <ToolImageCard
-                    key={item.id}
-                    previewUrl={item.previewUrl}
-                    fileName={item.file.name}
-                    fileSize={`${(item.file.size / (1024 * 1024)).toFixed(1)} MB`}
-                    status={item.status}
-                    error={item.error}
-                    onRemove={() => handleRemoveItem(item.id)}
+                {phase === PHASE.COMPRESSING && (
+                  <ToolProcessingState
+                    label="Compressing your images"
+                    current={processingIndex}
+                    total={queueItems.length}
                   />
-                ))}
-              </ToolImageGrid>
-            )}
+                )}
 
-            {phase === PHASE.DONE && (
-              <ToolResultGrid>
-                {queueItems.map((item) => (
-                  <ToolResultCard
-                    key={item.id}
-                    previewUrl={item.status === 'complete' && item.result ? item.result.url : item.previewUrl}
-                    fileName={item.file.name}
-                    fileSize={item.meta ? formatFileSize(item.meta.size) : ''}
-                    status={item.status}
-                    error={item.error}
-                    onDownload={() => handleDownload(item)}
-                  />
-                ))}
-              </ToolResultGrid>
+                {phase === PHASE.ERROR && error && (
+                  <div className={styles.errorBlock} role="alert">
+                    <p className={styles.errorTitle}>Compression Error</p>
+                    <p className={styles.errorText}>{error}</p>
+                    <button type="button" className={styles.btnSecondary} onClick={handleClear}>
+                      Try another image
+                    </button>
+                  </div>
+                )}
+
+                <ToolImageGrid>
+                  {queueItems.map((item) => (
+                    <ToolImageCard
+                      key={item.id}
+                      previewUrl={item.previewUrl}
+                      fileName={item.file.name}
+                      fileSize={`${(item.file.size / (1024 * 1024)).toFixed(1)} MB`}
+                      status={item.status}
+                      error={item.error}
+                      onRemove={() => handleRemoveItem(item.id)}
+                    />
+                  ))}
+                </ToolImageGrid>
+              </>
             )}
           </div>
         )}

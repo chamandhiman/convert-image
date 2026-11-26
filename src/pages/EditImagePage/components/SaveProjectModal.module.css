@@ -21,12 +21,12 @@
 }
 
 .modalCard {
-  background: #ffffff;
+  background: var(--ed-bg-surface, #ffffff);
   border-radius: 14px;
   box-shadow:
     0 20px 25px -5px rgba(0, 0, 0, 0.15),
     0 10px 10px -5px rgba(0, 0, 0, 0.08),
-    0 0 0 1px rgba(124, 58, 237, 0.1);
+    0 0 0 1px rgba(0, 0, 0, 0.4);
   width: 100%;
   max-width: 460px;
   display: flex;
@@ -50,7 +50,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 18px 20px 14px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--ed-border-subtle, #f1f5f9);
 }
 
 .headerTitleRow {
@@ -63,7 +63,7 @@
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: #ede9fe;
+  background: #2c2c2c;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -71,27 +71,27 @@
 }
 
 .headerIcon {
-  color: #7c3aed;
+  color: var(--ed-accent, #ffffff);
 }
 
 .modalTitle {
   font-size: 1.05rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--ed-text-primary, #0f172a);
   margin: 0;
   line-height: 1.25;
 }
 
 .modalSubtitle {
   font-size: 0.78rem;
-  color: #64748b;
+  color: var(--ed-text-secondary, #64748b);
   margin: 3px 0 0 0;
 }
 
 .closeBtn {
   background: transparent;
   border: none;
-  color: #94a3b8;
+  color: var(--ed-text-muted, #94a3b8);
   cursor: pointer;
   padding: 6px;
   border-radius: 6px;
@@ -102,8 +102,8 @@
 }
 
 .closeBtn:hover:not(:disabled) {
-  color: #0f172a;
-  background-color: #f1f5f9;
+  color: var(--ed-text-primary, #0f172a);
+  background-color: var(--ed-bg-hover, #f1f5f9);
 }
 
 .modalBody {
@@ -135,7 +135,7 @@
 .inputLabel {
   font-size: 0.82rem;
   font-weight: 600;
-  color: #334155;
+  color: var(--ed-text-primary, #334155);
 }
 
 .inputWrapper {
@@ -148,17 +148,17 @@
   width: 100%;
   padding: 9px 58px 9px 12px;
   font-size: 0.88rem;
-  border: 1.5px solid #cbd5e1;
+  border: 1.5px solid var(--ed-border-strong, #cbd5e1);
   border-radius: 8px;
-  color: #0f172a;
+  color: var(--ed-text-primary, #0f172a);
   outline: none;
   transition: all 0.15s ease;
   font-family: inherit;
 }
 
 .textInput:focus {
-  border-color: #7c3aed;
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
+  border-color: var(--ed-accent, var(--ed-accent, #ffffff));
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.4);
 }
 
 .extBadge {
@@ -166,8 +166,8 @@
   right: 10px;
   font-size: 0.72rem;
   font-weight: 700;
-  color: #7c3aed;
-  background: #ede9fe;
+  color: var(--ed-accent, #ffffff);
+  background: #2c2c2c;
   padding: 3px 7px;
   border-radius: 5px;
   pointer-events: none;
@@ -176,55 +176,8 @@
 
 .hintText {
   font-size: 0.74rem;
-  color: #64748b;
+  color: var(--ed-text-secondary, #64748b);
   margin: 0;
-}
-
-.featuresCard {
-  background: #faf5ff;
-  border: 1px solid #e9d5ff;
-  border-radius: 10px;
-  padding: 12px 14px;
-}
-
-.featuresTitle {
-  font-size: 0.76rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #6b21a8;
-  margin: 0 0 8px 0;
-}
-
-.featuresList {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.featureItem {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 0.76rem;
-  color: #475569;
-}
-
-.checkIcon {
-  color: #7c3aed;
-  flex-shrink: 0;
-}
-
-.statsSummary {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px dashed #d8b4fe;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: #581c87;
 }
 
 .modalFooter {
@@ -238,9 +191,9 @@
 .cancelBtn {
   padding: 8px 16px;
   background: transparent;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--ed-border-strong, #cbd5e1);
   border-radius: 8px;
-  color: #475569;
+  color: var(--ed-text-secondary, #475569);
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
@@ -248,8 +201,8 @@
 }
 
 .cancelBtn:hover:not(:disabled) {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: var(--ed-bg-hover, #f1f5f9);
+  color: var(--ed-text-primary, #0f172a);
 }
 
 .saveBtn {
@@ -257,7 +210,7 @@
   align-items: center;
   gap: 7px;
   padding: 8px 18px;
-  background: #7c3aed;
+  background: var(--ed-accent, #ffffff);
   color: #ffffff;
   border: none;
   border-radius: 8px;
@@ -265,12 +218,12 @@
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
-  box-shadow: 0 2px 4px rgba(124, 58, 237, 0.25);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
 }
 
 .saveBtn:hover:not(:disabled) {
-  background: #6d28d9;
-  box-shadow: 0 4px 8px rgba(124, 58, 237, 0.35);
+  background: var(--ed-accent-hover, #e0e0e0);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);
 }
 
 .saveBtn:disabled {

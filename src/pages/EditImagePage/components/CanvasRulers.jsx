@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import styles from './CanvasRulers.module.css';
 
-const RULER_SIZE = 26;
+const RULER_SIZE = 19;
 
 /**
  * Choose nice major/medium/minor intervals adapting to current zoom level
@@ -30,6 +30,7 @@ export function CanvasRulers({
   pan = { x: 0, y: 0 },
   guides = [],
   selectedGuideId = null,
+  showRulers = true,
   showGuides = true,
   onAddGuide,
   onUpdateGuide,
@@ -37,6 +38,7 @@ export function CanvasRulers({
   onSelectGuide,
   viewportRef,
   stageRef,
+  theme,
 }) {
   const hCanvasRef = useRef(null);
   const vCanvasRef = useRef(null);
@@ -57,12 +59,13 @@ export function CanvasRulers({
 
   // Measure ruler origin relative to viewport
   const getOriginOffsets = useCallback(() => {
+    const rulerOffset = showRulers ? RULER_SIZE : 0;
     if (stageRef?.current && viewportRef?.current) {
       const stageRect = stageRef.current.getBoundingClientRect();
       const vpRect = viewportRef.current.getBoundingClientRect();
       const metrics = {
-        originX: stageRect.left - vpRect.left - RULER_SIZE,
-        originY: stageRect.top - vpRect.top - RULER_SIZE,
+        originX: stageRect.left - vpRect.left - rulerOffset,
+        originY: stageRect.top - vpRect.top - rulerOffset,
         stageLeft: stageRect.left,
         stageTop: stageRect.top,
         vpLeft: vpRect.left,
@@ -76,8 +79,8 @@ export function CanvasRulers({
     const vpW = vp ? vp.clientWidth : 1200;
     const vpH = vp ? vp.clientHeight : 800;
     const fallbackMetrics = {
-      originX: (vpW - RULER_SIZE - width * zoom) / 2 + (pan?.x || 0),
-      originY: (vpH - RULER_SIZE - height * zoom) / 2 + (pan?.y || 0),
+      originX: (vpW - rulerOffset - width * zoom) / 2 + (pan?.x || 0),
+      originY: (vpH - rulerOffset - height * zoom) / 2 + (pan?.y || 0),
       stageLeft: 0,
       stageTop: 0,
       vpLeft: 0,
@@ -85,7 +88,7 @@ export function CanvasRulers({
     };
     setOriginMetrics(fallbackMetrics);
     return fallbackMetrics;
-  }, [stageRef, viewportRef, width, height, zoom, pan?.x, pan?.y]);
+  }, [stageRef, viewportRef, width, height, zoom, pan?.x, pan?.y, showRulers]);
 
   useEffect(() => {
     getOriginOffsets();
@@ -93,6 +96,7 @@ export function CanvasRulers({
 
   // Render rulers onto HTML5 canvases
   const drawRulers = useCallback(() => {
+    if (!showRulers) return;
     const hCanvas = hCanvasRef.current;
     const vCanvas = vCanvasRef.current;
     if (!hCanvas || !vCanvas) return;
@@ -128,25 +132,36 @@ export function CanvasRulers({
     const { originX, originY } = getOriginOffsets();
     const interval = getRulerInterval(zoom);
 
+    // Resolve ruler palette (classic photoshop dark by default)
+    const activeTheme = theme || (typeof document !== 'undefined' ? document.documentElement.getAttribute('data-editor-theme') : 'dark');
+    const isLight = activeTheme === 'light';
+    const rulerBg = isLight ? '#f8fafc' : '#383838';
+    const rulerBorder = isLight ? '#e2e8f0' : '#303030';
+    const rulerDocBg = isLight ? '#ffffff' : '#252525';
+    const rulerText = isLight ? '#64748b' : '#A0A0A0';
+    const rulerTickMajor = isLight ? '#94a3b8' : '#707070';
+    const rulerTickMedium = isLight ? '#cbd5e1' : '#555555';
+    const rulerTickMinor = isLight ? '#e2e8f0' : '#444444';
+
     // -------------------------------------------------------------------------
     // Draw Top Horizontal Ruler
     // -------------------------------------------------------------------------
     hCtx.clearRect(0, 0, hW, hH);
-    hCtx.fillStyle = '#ffffff';
+    hCtx.fillStyle = rulerBg;
     hCtx.fillRect(0, 0, hW, hH);
 
     // Bottom separator border
-    hCtx.fillStyle = '#e2e8f0';
+    hCtx.fillStyle = rulerBorder;
     hCtx.fillRect(0, hH - 1, hW, 1);
 
     // Document bounds indicator on ruler track
     const docStartX = originX;
     const docEndX = originX + width * zoom;
-    hCtx.fillStyle = '#f8fafc';
+    hCtx.fillStyle = rulerDocBg;
     hCtx.fillRect(Math.max(0, docStartX), 0, Math.min(hW, docEndX) - Math.max(0, docStartX), hH - 1);
 
-    hCtx.font = '9px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-    hCtx.fillStyle = '#64748b';
+    hCtx.font = '8px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+    hCtx.fillStyle = rulerText;
     hCtx.textBaseline = 'top';
 
     const startDocX = Math.floor((-originX / zoom) / interval.major) * interval.major;
@@ -160,17 +175,17 @@ export function CanvasRulers({
       const isMedium = !isMajor && Math.abs(docX % interval.medium) < 0.001;
 
       if (isMajor) {
-        hCtx.fillStyle = '#94a3b8';
-        hCtx.fillRect(screenX, hH - 10, 1, 10);
+        hCtx.fillStyle = rulerTickMajor;
+        hCtx.fillRect(screenX, hH - 7, 1, 7);
         // Draw numeric label
-        hCtx.fillStyle = '#64748b';
-        hCtx.fillText(String(Math.round(docX)), screenX + 3, 3);
+        hCtx.fillStyle = rulerText;
+        hCtx.fillText(String(Math.round(docX)), screenX + 2, 2);
       } else if (isMedium) {
-        hCtx.fillStyle = '#cbd5e1';
-        hCtx.fillRect(screenX, hH - 6, 1, 6);
+        hCtx.fillStyle = rulerTickMedium;
+        hCtx.fillRect(screenX, hH - 4.5, 1, 4.5);
       } else {
-        hCtx.fillStyle = '#e2e8f0';
-        hCtx.fillRect(screenX, hH - 3.5, 1, 3.5);
+        hCtx.fillStyle = rulerTickMinor;
+        hCtx.fillRect(screenX, hH - 2.5, 1, 2.5);
       }
     }
 
@@ -178,21 +193,21 @@ export function CanvasRulers({
     // Draw Left Vertical Ruler
     // -------------------------------------------------------------------------
     vCtx.clearRect(0, 0, vW, vH);
-    vCtx.fillStyle = '#ffffff';
+    vCtx.fillStyle = rulerBg;
     vCtx.fillRect(0, 0, vW, vH);
 
     // Right separator border
-    vCtx.fillStyle = '#e2e8f0';
+    vCtx.fillStyle = rulerBorder;
     vCtx.fillRect(vW - 1, 0, 1, vH);
 
     // Document bounds indicator
     const docStartY = originY;
     const docEndY = originY + height * zoom;
-    vCtx.fillStyle = '#f8fafc';
+    vCtx.fillStyle = rulerDocBg;
     vCtx.fillRect(0, Math.max(0, docStartY), vW - 1, Math.min(vH, docEndY) - Math.max(0, docStartY));
 
-    vCtx.font = '9px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-    vCtx.fillStyle = '#64748b';
+    vCtx.font = '8px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+    vCtx.fillStyle = rulerText;
 
     const startDocY = Math.floor((-originY / zoom) / interval.major) * interval.major;
     const endDocY = Math.ceil(((vH - originY) / zoom) / interval.major) * interval.major;
@@ -205,34 +220,50 @@ export function CanvasRulers({
       const isMedium = !isMajor && Math.abs(docY % interval.medium) < 0.001;
 
       if (isMajor) {
-        vCtx.fillStyle = '#94a3b8';
-        vCtx.fillRect(vW - 10, screenY, 10, 1);
+        vCtx.fillStyle = rulerTickMajor;
+        vCtx.fillRect(vW - 7, screenY, 7, 1);
 
         // Draw numeric coordinate rotated -90 deg for crisp readability
         vCtx.save();
         vCtx.translate(4, screenY - 2);
         vCtx.rotate(-Math.PI / 2);
-        vCtx.fillStyle = '#64748b';
-        vCtx.textBaseline = 'bottom';
+        vCtx.fillStyle = rulerText;
+        vCtx.textBaseline = 'top';
+        vCtx.textAlign = 'left';
         vCtx.fillText(String(Math.round(docY)), 0, 0);
         vCtx.restore();
       } else if (isMedium) {
-        vCtx.fillStyle = '#cbd5e1';
-        vCtx.fillRect(vW - 6, screenY, 6, 1);
+        vCtx.fillStyle = rulerTickMedium;
+        vCtx.fillRect(vW - 4.5, screenY, 4.5, 1);
       } else {
-        vCtx.fillStyle = '#e2e8f0';
-        vCtx.fillRect(vW - 3.5, screenY, 3.5, 1);
+        vCtx.fillStyle = rulerTickMinor;
+        vCtx.fillRect(vW - 2.5, screenY, 2.5, 1);
       }
     }
-  }, [zoom, width, height, getOriginOffsets]);
+  }, [zoom, width, height, getOriginOffsets, showRulers, theme]);
 
-  // Redraw when parameters or viewport changes
+  // Redraw when parameters, viewport, or theme changes
   useEffect(() => {
     drawRulers();
     const handleResize = () => drawRulers();
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [drawRulers]);
+
+    let observer = null;
+    if (typeof MutationObserver !== 'undefined' && document.documentElement) {
+      observer = new MutationObserver(() => {
+        drawRulers();
+      });
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-editor-theme'],
+      });
+    }
+
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      if (observer) observer.disconnect();
+    };
+  }, [drawRulers, theme]);
 
   // Snapping logic for guides
   const snapGuideCoordinate = useCallback(
@@ -413,29 +444,35 @@ export function CanvasRulers({
   return (
     <div ref={containerRef} className={styles.rulerContainer} data-testid="canvas-rulers">
       {/* 1. Top-Left Corner Box (shows "px") */}
-      <div className={styles.cornerBox} title="Origin (0, 0)">
-        <span className={styles.cornerText}>px</span>
-      </div>
+      {showRulers && (
+        <div className={styles.cornerBox} title="Origin (0, 0)" data-testid="ruler-corner-box">
+          <span className={styles.cornerText}>px</span>
+        </div>
+      )}
 
       {/* 2. Top Horizontal Ruler */}
-      <div
-        className={styles.topRulerWrap}
-        onMouseDown={handleMouseDownTopRuler}
-        title="Drag downward to create a horizontal guide"
-        data-testid="top-ruler"
-      >
-        <canvas ref={hCanvasRef} className={styles.rulerCanvas} />
-      </div>
+      {showRulers && (
+        <div
+          className={styles.topRulerWrap}
+          onMouseDown={handleMouseDownTopRuler}
+          title="Drag downward to create a horizontal guide"
+          data-testid="top-ruler"
+        >
+          <canvas ref={hCanvasRef} className={styles.rulerCanvas} />
+        </div>
+      )}
 
       {/* 3. Left Vertical Ruler */}
-      <div
-        className={styles.leftRulerWrap}
-        onMouseDown={handleMouseDownLeftRuler}
-        title="Drag rightward to create a vertical guide"
-        data-testid="left-ruler"
-      >
-        <canvas ref={vCanvasRef} className={styles.rulerCanvas} />
-      </div>
+      {showRulers && (
+        <div
+          className={styles.leftRulerWrap}
+          onMouseDown={handleMouseDownLeftRuler}
+          title="Drag rightward to create a vertical guide"
+          data-testid="left-ruler"
+        >
+          <canvas ref={vCanvasRef} className={styles.rulerCanvas} />
+        </div>
+      )}
 
       {/* 4. Draggable Photoshop Guides Overlay */}
       {showGuides && (

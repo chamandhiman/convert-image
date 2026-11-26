@@ -57,11 +57,12 @@ export function ConvertResults({
     );
   }, []);
 
-  // Close modal on Escape
+  // Escape is disabled to prevent accidental dismissal
   useEffect(() => {
     function handleKeyDown(e) {
       if (e.key === 'Escape') {
-        setModalItem(null);
+        e.preventDefault();
+        e.stopPropagation();
       }
     }
     if (modalItem) {
@@ -432,7 +433,6 @@ export function ConvertResults({
       {modalItem && (
         <div
           className={styles.modalBackdrop}
-          onClick={() => setModalItem(null)}
           role="dialog"
           aria-modal="true"
           aria-label="Image Preview"
@@ -458,7 +458,7 @@ export function ConvertResults({
                 className={styles.modalCloseBtn}
                 onClick={() => setModalItem(null)}
                 aria-label="Close preview"
-                title="Close (Esc)"
+                title="Close"
               >
                 <X size={18} />
               </button>

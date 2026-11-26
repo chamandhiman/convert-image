@@ -31,8 +31,14 @@ export function RightWorkspace({
   onAddBlankLayerAbove,
   onAddBlankLayerBelow,
   onAddGroup,
+  onGroupSelected,
+  onUngroup,
+  onToggleGroupExpand,
+  onExpandAllGroups,
+  onCollapseAllGroups,
   onDuplicateLayer,
   onDuplicateLayers,
+  onDuplicateInto,
   onDeleteLayer,
   onDeleteLayers,
   onMoveLayer,
@@ -48,6 +54,9 @@ export function RightWorkspace({
   onAddLayerMask,
   onDeleteLayerMask,
   onMergeLayers,
+  onFreeTransform,
+  onRasterizeLayer,
+  onConvertToSmartObject,
   sourceDocId = null,
   onTransferLayer = null,
   // History State & Handlers
@@ -62,7 +71,8 @@ export function RightWorkspace({
   canReset = false,
   // Tools / Canvas Settings for Properties Panel
   activeTool = 'move',
-  foregroundColor = '#7C3AED',
+  onSelectTool,
+  foregroundColor = '#000000',
   backgroundColor = '#FFFFFF',
   lockAspectRatio = true,
   onToggleLockAspect,
@@ -236,6 +246,7 @@ export function RightWorkspace({
               <PropertiesPanel
                 hasImage={hasImage}
                 activeTool={activeTool}
+                onSelectTool={onSelectTool}
                 selectedLayer={selectedLayer}
                 selectedLayerId={selectedLayerId}
                 onUpdateLayer={onUpdateLayer}
@@ -298,14 +309,21 @@ export function RightWorkspace({
               selectedLayerIds={selectedLayerIds}
               onSelectLayers={onSelectLayers}
               onSelectLayer={onSelectLayer}
+              onUpdateLayer={onUpdateLayer}
               activeMaskLayerId={activeMaskLayerId}
               onSelectMaskTarget={onSelectMaskTarget}
               onAddBlankLayer={onAddBlankLayer}
               onAddBlankLayerAbove={onAddBlankLayerAbove}
               onAddBlankLayerBelow={onAddBlankLayerBelow}
               onAddGroup={onAddGroup}
+              onGroupSelected={onGroupSelected}
+              onUngroup={onUngroup}
+              onToggleGroupExpand={onToggleGroupExpand}
+              onExpandAllGroups={onExpandAllGroups}
+              onCollapseAllGroups={onCollapseAllGroups}
               onDuplicateLayer={onDuplicateLayer}
               onDuplicateLayers={onDuplicateLayers}
+              onDuplicateInto={onDuplicateInto}
               onDeleteLayer={onDeleteLayer}
               onDeleteLayers={onDeleteLayers}
               onMoveLayer={onMoveLayer}
@@ -321,6 +339,9 @@ export function RightWorkspace({
               onAddLayerMask={onAddLayerMask}
               onDeleteLayerMask={onDeleteLayerMask}
               onMergeLayers={onMergeLayers}
+              onFreeTransform={onFreeTransform}
+              onRasterizeLayer={onRasterizeLayer}
+              onConvertToSmartObject={onConvertToSmartObject}
               sourceDocId={sourceDocId}
               onTransferLayer={onTransferLayer}
             />

@@ -81,7 +81,7 @@ export function WelcomeScreen({
       dims: '1080 × 1920',
       width: 1080,
       height: 1920,
-      icon: <Smartphone size={16} color="#8b5cf6" />,
+      icon: <Smartphone size={16} color="#b8b8b8" />,
     },
     {
       id: 'yt-thumb',
@@ -105,7 +105,7 @@ export function WelcomeScreen({
       dims: 'W × H',
       width: null,
       height: null,
-      icon: <Monitor size={16} color="#7c3aed" />,
+      icon: <Monitor size={16} color="#b8b8b8" />,
     },
   ];
 

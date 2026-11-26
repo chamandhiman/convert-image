@@ -119,6 +119,141 @@ app.post('/api/generative-fill', upload.fields([
   }
 });
 
+const UNSPLASH_ACCESS_KEY = process.env.UNSPLASH_ACCESS_KEY;
+const UNSPLASH_API_BASE = 'https://api.unsplash.com';
+
+function normalizeUnsplashPhoto(photo) {
+  return {
+    id: photo.id,
+    width: photo.width,
+    height: photo.height,
+    color: photo.color || '#e2e8f0',
+    alt: photo.alt_description || photo.description || 'Unsplash photo',
+    thumbUrl: photo.urls?.small || photo.urls?.thumb,
+    regularUrl: photo.urls?.regular || photo.urls?.full,
+    fullUrl: photo.urls?.full || photo.urls?.regular,
+    downloadLocation: photo.links?.download_location || null,
+    htmlLink: photo.links?.html || 'https://unsplash.com',
+    photographerName: photo.user?.name || 'Unsplash Photographer',
+    photographerUsername: photo.user?.username || '',
+    photographerUrl: photo.user?.links?.html || 'https://unsplash.com',
+  };
+}
+
+app.get('/api/unsplash/status', (req, res) => {
+  res.json({ configured: Boolean(UNSPLASH_ACCESS_KEY) });
+});
+
+app.get('/api/unsplash/photos', async (req, res) => {
+  try {
+    if (!UNSPLASH_ACCESS_KEY) {
+      return res.status(503).json({
+        error: 'UNSPLASH_ACCESS_KEY is not configured on the server.',
+        code: 'UNSPLASH_NOT_CONFIGURED',
+      });
+    }
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const perPage = Math.min(30, Math.max(1, parseInt(req.query.per_page, 10) || 24));
+    const orderBy = req.query.order_by === 'latest' ? 'latest' : 'popular';
+
+    const url = `${UNSPLASH_API_BASE}/photos?page=${page}&per_page=${perPage}&order_by=${orderBy}`;
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Client-ID ${UNSPLASH_ACCESS_KEY}`,
+        'Accept-Version': 'v1',
+      },
+    });
+    if (!response.ok) {
+      const errText = await response.text();
+      return res.status(response.status).json({ error: errText || 'Unsplash API error' });
+    }
+    const photos = await response.json();
+    return res.json({
+      results: Array.isArray(photos) ? photos.map(normalizeUnsplashPhoto) : [],
+      page,
+      totalPages: 20,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || 'Failed to fetch Unsplash photos.' });
+  }
+});
+
+app.get('/api/unsplash/search', async (req, res) => {
+  try {
+    if (!UNSPLASH_ACCESS_KEY) {
+      return res.status(503).json({
+        error: 'UNSPLASH_ACCESS_KEY is not configured on the server.',
+        code: 'UNSPLASH_NOT_CONFIGURED',
+      });
+    }
+    const query = typeof req.query.query === 'string' ? req.query.query.trim() : '';
+    if (!query) {
+      return res.status(400).json({ error: 'Missing search query.' });
+    }
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const perPage = Math.min(30, Math.max(1, parseInt(req.query.per_page, 10) || 24));
+    const orientation = ['landscape', 'portrait', 'squarish'].includes(req.query.orientation)
+      ? req.query.orientation
+      : '';
+
+    const params = new URLSearchParams({
+      query,
+      page: String(page),
+      per_page: String(perPage),
+    });
+    if (orientation) params.set('orientation', orientation);
+
+    const url = `${UNSPLASH_API_BASE}/search/photos?${params.toString()}`;
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Client-ID ${UNSPLASH_ACCESS_KEY}`,
+        'Accept-Version': 'v1',
+      },
+    });
+    if (!response.ok) {
+      const errText = await response.text();
+      return res.status(response.status).json({ error: errText || 'Unsplash search error' });
+    }
+    const data = await response.json();
+    return res.json({
+      results: Array.isArray(data.results) ? data.results.map(normalizeUnsplashPhoto) : [],
+      total: data.total || 0,
+      totalPages: data.total_pages || 1,
+      page,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || 'Failed to search Unsplash photos.' });
+  }
+});
+
+app.post('/api/unsplash/download', async (req, res) => {
+  try {
+    if (!UNSPLASH_ACCESS_KEY) {
+      return res.status(503).json({
+        error: 'UNSPLASH_ACCESS_KEY is not configured on the server.',
+        code: 'UNSPLASH_NOT_CONFIGURED',
+      });
+    }
+    const downloadLocation = req.body?.downloadLocation;
+    if (!downloadLocation || typeof downloadLocation !== 'string' || !downloadLocation.startsWith('https://api.unsplash.com/')) {
+      return res.status(400).json({ error: 'Invalid Unsplash download_location URL.' });
+    }
+    const response = await fetch(downloadLocation, {
+      headers: {
+        Authorization: `Client-ID ${UNSPLASH_ACCESS_KEY}`,
+        'Accept-Version': 'v1',
+      },
+    });
+    if (!response.ok) {
+      return res.status(response.status).json({ error: 'Failed to trigger Unsplash download tracking.' });
+    }
+    const data = await response.json();
+    return res.json({ ok: true, url: data?.url || null });
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || 'Failed to track Unsplash download.' });
+  }
+});
+
 app.listen(PORT, () => {
-  console.log(`[server] Generative fill API listening on http://localhost:${PORT}`);
+  console.log(`[server] Image Convert API listening on http://localhost:${PORT}`);
 });

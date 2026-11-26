@@ -15,6 +15,11 @@
  */
 
 import { writePsdUint8Array, initializeCanvas } from 'ag-psd';
+import {
+  drawTransformedImageToCanvas,
+  getLayerCornerRadii,
+  getRoundedRectPath,
+} from './transformMatrix';
 
 // Initialize DOM canvas creation in browser environment
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -165,14 +170,27 @@ export function renderShapeCanvas(layer, width, height) {
   const w = canvas.width;
   const h = canvas.height;
 
-  if (shapeType === 'rect') {
-    const r = Math.min(borderRadius || 0, w / 2, h / 2);
-    if (r > 0 && ctx.roundRect) ctx.roundRect(0, 0, w, h, r);
-    else ctx.rect(0, 0, w, h);
-  } else if (shapeType === 'rounded-rect') {
-    const r = Math.min(borderRadius || 16, w / 2, h / 2);
-    if (ctx.roundRect) ctx.roundRect(0, 0, w, h, r);
-    else ctx.rect(0, 0, w, h);
+  if (shapeType === 'rect' || shapeType === 'rounded-rect') {
+    const radii = getLayerCornerRadii(layer);
+    const pathD = getRoundedRectPath(w, h, radii);
+    try {
+      const p = new Path2D(pathD);
+      if (effectiveFill && effectiveFill !== 'transparent') {
+        ctx.fillStyle = effectiveFill;
+        ctx.fill(p);
+      }
+      if (strokeWidth > 0 && strokeColor && strokeColor !== 'transparent') {
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = strokeWidth;
+        ctx.stroke(p);
+      }
+      return canvas;
+    } catch {
+      // Fallback to roundRect / rect
+      const r = Math.min(borderRadius || (shapeType === 'rounded-rect' ? 16 : 0), w / 2, h / 2);
+      if (r > 0 && ctx.roundRect) ctx.roundRect(0, 0, w, h, r);
+      else ctx.rect(0, 0, w, h);
+    }
   } else if (shapeType === 'circle') {
     const radius = Math.min(w, h) / 2;
     ctx.arc(w / 2, h / 2, radius, 0, Math.PI * 2);
@@ -371,7 +389,7 @@ export function formatLayerEffectsForPsd(styles) {
           smoothness: 1,
           colorStops: [
             {
-              color: hexOrRgbToPsdColor(go.color1 || '#7c3aed'),
+              color: hexOrRgbToPsdColor(go.color1 || '#000000'),
               location: 0,
               midpoint: 50,
             },
@@ -450,10 +468,10 @@ export async function exportDocumentAsPsd(documentModel, layers = [], options = 
       if (bgOption !== 'transparent') {
         cCtx.fillStyle =
           bgOption === 'custom' || bgOption === 'color'
-            ? documentModel.canvasCustomColor || '#7c3aed'
+            ? documentModel.canvasCustomColor || '#222222'
             : bgOption === 'white'
-            ? '#ffffff'
-            : bgOption;
+              ? '#ffffff'
+              : bgOption;
         cCtx.fillRect(0, 0, docWidth, docHeight);
       }
 
@@ -480,7 +498,11 @@ export async function exportDocumentAsPsd(documentModel, layers = [], options = 
           layerBuffer.height = lh;
           const bCtx = layerBuffer.getContext('2d');
           if (bCtx) {
-            bCtx.drawImage(imageMap[layer.id], 0, 0, lw, lh);
+            if (layer.corners) {
+              drawTransformedImageToCanvas(bCtx, imageMap[layer.id], layer.corners, lw, lh, 1);
+            } else {
+              bCtx.drawImage(imageMap[layer.id], 0, 0, lw, lh);
+            }
             if (maskMap[layer.id]) {
               bCtx.globalCompositeOperation = 'destination-in';
               bCtx.drawImage(maskMap[layer.id], 0, 0, lw, lh);
@@ -534,15 +556,22 @@ export async function exportDocumentAsPsd(documentModel, layers = [], options = 
     const isClipping = Boolean(layer.clippingMask);
 
     // Group Header Layer
-    if (layer.type === 'group') {
+    if (layer.type === 'group' || layer.isGroup) {
       stats.groups++;
       const groupNode = {
         name: layerName,
-        opened: true,
+        opened: layer.expanded !== false,
+        hidden: isHidden,
+        opacity,
+        blendMode,
         children: [],
       };
       groupMap[layer.id || layer.name] = groupNode;
-      psdChildren.push(groupNode);
+      if (layer.parentId && groupMap[layer.parentId]) {
+        groupMap[layer.parentId].children.push(groupNode);
+      } else {
+        psdChildren.push(groupNode);
+      }
       continue;
     }
 
@@ -562,7 +591,11 @@ export async function exportDocumentAsPsd(documentModel, layers = [], options = 
       layerCanvas.height = lh;
       const bCtx = layerCanvas.getContext('2d');
       if (bCtx) {
-        bCtx.drawImage(imageMap[layer.id], 0, 0, lw, lh);
+        if (layer.corners) {
+          drawTransformedImageToCanvas(bCtx, imageMap[layer.id], layer.corners, lw, lh, 1);
+        } else {
+          bCtx.drawImage(imageMap[layer.id], 0, 0, lw, lh);
+        }
       }
     } else {
       // Empty or fallback raster canvas
@@ -641,7 +674,9 @@ export async function exportDocumentAsPsd(documentModel, layers = [], options = 
     stats.totalExportedLayers++;
 
     // Check if layer belongs to a parent group
-    if (layer.groupId && groupMap[layer.groupId]) {
+    if (layer.parentId && groupMap[layer.parentId]) {
+      groupMap[layer.parentId].children.push(psdLayer);
+    } else if (layer.groupId && groupMap[layer.groupId]) {
       groupMap[layer.groupId].children.push(psdLayer);
     } else if (layer.groupName && groupMap[layer.groupName]) {
       groupMap[layer.groupName].children.push(psdLayer);

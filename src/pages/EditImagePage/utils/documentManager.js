@@ -56,7 +56,7 @@ export function createDocumentModel({
   zoom = 1,
   pan = { x: 0, y: 0 },
   canvasBgOption = 'transparent',
-  canvasCustomColor = '#7C3AED',
+  canvasCustomColor = '#222222',
   history = null,
   historyIndex = 0,
   isDirty = false,

@@ -1,4 +1,4 @@
-/* Pixel Rulers Styles — Photoshop Theme */
+/* Pixel Rulers Styles — Monochrome Dark Photoshop Theme */
 
 .rulerContainer {
   position: absolute;
@@ -11,38 +11,38 @@
   position: absolute;
   top: 0;
   left: 0;
-  width: 26px;
-  height: 26px;
-  background: #ffffff;
-  border-right: 1px solid #e2e8f0;
-  border-bottom: 1px solid #e2e8f0;
+  width: 19px;
+  height: 19px;
+  background: var(--ed-ruler-bg, #383838);
+  border-right: 1px solid var(--ed-ruler-border, #303030);
+  border-bottom: 1px solid var(--ed-ruler-border, #303030);
   z-index: 30;
   display: flex;
   align-items: center;
   justify-content: center;
   user-select: none;
   pointer-events: auto;
-  box-shadow: 1px 1px 2px rgba(0, 0, 0, 0.02);
+  box-shadow: none;
 }
 
 .cornerText {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 700;
-  color: #64748b;
+  color: var(--ed-ruler-text, #A0A0A0);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
 }
 
 /* Top Horizontal Ruler */
 .topRulerWrap {
   position: absolute;
   top: 0;
-  left: 26px;
+  left: 19px;
   right: 0;
-  height: 26px;
-  background: #ffffff;
-  border-bottom: 1px solid #e2e8f0;
+  height: 19px;
+  background: var(--ed-ruler-bg, #383838);
+  border-bottom: 1px solid var(--ed-ruler-border, #303030);
   overflow: hidden;
   z-index: 25;
   user-select: none;
@@ -59,12 +59,12 @@
 /* Left Vertical Ruler */
 .leftRulerWrap {
   position: absolute;
-  top: 26px;
+  top: 19px;
   left: 0;
   bottom: 0;
-  width: 26px;
-  background: #ffffff;
-  border-right: 1px solid #e2e8f0;
+  width: 19px;
+  background: var(--ed-ruler-bg, #383838);
+  border-right: 1px solid var(--ed-ruler-border, #303030);
   overflow: hidden;
   z-index: 25;
   user-select: none;
@@ -84,7 +84,7 @@
 /* Horizontal Guide */
 .guideLineHorizontal {
   position: absolute;
-  left: 26px;
+  left: 0;
   right: 0;
   height: 1px;
   background: #00e5ff;
@@ -103,14 +103,14 @@
 }
 
 .guideLineHorizontalSelected {
-  background: #ec4899 !important;
-  box-shadow: 0 0 3px #ec4899 !important;
+  background: #ffffff !important;
+  box-shadow: 0 0 3px #ffffff !important;
 }
 
 /* Vertical Guide */
 .guideLineVertical {
   position: absolute;
-  top: 26px;
+  top: 0;
   bottom: 0;
   width: 1px;
   background: #00e5ff;
@@ -129,15 +129,16 @@
 }
 
 .guideLineVerticalSelected {
-  background: #ec4899 !important;
-  box-shadow: 0 0 3px #ec4899 !important;
+  background: #ffffff !important;
+  box-shadow: 0 0 3px #ffffff !important;
 }
 
 /* Tooltip Badge displaying coordinates while dragging */
 .guideTooltip {
   position: absolute;
-  background: #0f172a;
+  background: #111111;
   color: #ffffff;
+  border: 1px solid #383838;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 10px;
   font-weight: 600;
@@ -145,7 +146,7 @@
   border-radius: 4px;
   pointer-events: none;
   white-space: nowrap;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
   z-index: 40;
   transform: translate(8px, 8px);
 }

@@ -37,23 +37,15 @@ import {
   AlignEndVertical,
   Info,
   SlidersHorizontal,
+  PenTool,
+  Spline,
 } from 'lucide-react';
 import styles from './PropertiesPanel.module.css';
+import { convertShapeLayerToVectorPoints, generateSvgPath } from '../utils/vectorPathUtils';
 
-const FONT_FAMILIES = [
-  'Poppins',
-  'Inter',
-  'Instrument Sans',
-  'IBM Plex Mono',
-  'Arial',
-  'Helvetica',
-  'Georgia',
-  'Times New Roman',
-  'Impact',
-  'Courier New',
-  'Trebuchet MS',
-  'Verdana',
-];
+import { ALL_FONT_NAMES, loadGoogleFont } from '../utils/googleFonts';
+
+const FONT_FAMILIES = ALL_FONT_NAMES;
 
 const FONT_WEIGHTS = [
   { id: 'normal', label: 'Regular' },
@@ -347,6 +339,7 @@ function LayerLockSection({ layer, onUpdateLayer }) {
 export function PropertiesPanel({
   activeTab,
   activeTool = 'move',
+  onSelectTool,
   selectedLayer,
   selectedLayerId,
   onUpdateLayer,
@@ -406,7 +399,7 @@ export function PropertiesPanel({
   currentWidth = 0,
   currentHeight = 0,
   zoom = 1,
-  foregroundColor = '#7C3AED',
+  foregroundColor = '#ffffff',
   onForegroundColorChange,
   _backgroundColor = '#FFFFFF',
   _onBackgroundColorChange,
@@ -433,7 +426,7 @@ export function PropertiesPanel({
   const [defaultTextColor, setDefaultTextColor] = useState('#FFFFFF');
 
   // Defaults for shape tool creation mode
-  const [defaultShapeFill, setDefaultShapeFill] = useState('#7C3AED');
+  const [defaultShapeFill, setDefaultShapeFill] = useState('#ffffff');
   const [defaultShapeStroke, setDefaultShapeStroke] = useState('#FFFFFF');
   const [defaultShapeStrokeWidth, setDefaultShapeStrokeWidth] = useState(2);
   const [defaultShapeOpacity, setDefaultShapeOpacity] = useState(100);
@@ -824,15 +817,15 @@ export function PropertiesPanel({
           >
             <div
               className={styles.colorSwatchPreview}
-              style={{ backgroundColor: foregroundColor || '#7C3AED' }}
+              style={{ backgroundColor: foregroundColor || '#ffffff' }}
             />
             <span className={styles.colorHexCode}>
-              {(foregroundColor || '#7C3AED').toUpperCase()}
+              {(foregroundColor || '#ffffff').toUpperCase()}
             </span>
             <input
               ref={brushColorInputRef}
               type="color"
-              value={foregroundColor || '#7C3AED'}
+              value={foregroundColor || '#ffffff'}
               onChange={(e) => onForegroundColorChange?.(e.target.value)}
               className={styles.hiddenNativeColorInput}
             />
@@ -841,7 +834,7 @@ export function PropertiesPanel({
 
         {/* Tip */}
         <div className={styles.tipCard}>
-          <Paintbrush size={15} style={{ color: '#7c3aed', flexShrink: 0, marginTop: 2 }} />
+          <Paintbrush size={15} style={{ color: '#ffffff', flexShrink: 0, marginTop: 2 }} />
           <p className={styles.tipCardText}>
             Click and drag on the canvas to paint smooth brush strokes with the selected color and opacity.
           </p>
@@ -934,7 +927,7 @@ export function PropertiesPanel({
 
         {/* Tip */}
         <div className={styles.tipCard}>
-          <Eraser size={15} style={{ color: '#7c3aed', flexShrink: 0, marginTop: 2 }} />
+          <Eraser size={15} style={{ color: '#ffffff', flexShrink: 0, marginTop: 2 }} />
           <p className={styles.tipCardText}>
             Click and drag on the canvas to erase image areas and reveal transparency beneath.
           </p>
@@ -964,7 +957,10 @@ export function PropertiesPanel({
           <label className={styles.fieldLabel}>Font Family</label>
           <select
             value={defaultFontFamily}
-            onChange={(e) => setDefaultFontFamily(e.target.value)}
+            onChange={(e) => {
+              setDefaultFontFamily(e.target.value);
+              loadGoogleFont(e.target.value);
+            }}
             className={styles.selectDropdown}
           >
             {FONT_FAMILIES.map((f) => (
@@ -1102,7 +1098,7 @@ export function PropertiesPanel({
 
         {/* Instruction Guidance */}
         <div className={styles.tipCard}>
-          <Type size={15} style={{ color: '#7c3aed', flexShrink: 0, marginTop: 2 }} />
+          <Type size={15} style={{ color: '#ffffff', flexShrink: 0, marginTop: 2 }} />
           <p className={styles.tipCardText}>
             Click anywhere on the image canvas to create an editable text box at that position, or click the button above.
           </p>
@@ -1160,7 +1156,7 @@ export function PropertiesPanel({
             <button
               type="button"
               className={styles.fitWidthLinkBtn}
-              onClick={() => setDefaultShapeFill((prev) => (prev === 'transparent' ? '#7C3AED' : 'transparent'))}
+              onClick={() => setDefaultShapeFill((prev) => (prev === 'transparent' ? '#ffffff' : 'transparent'))}
             >
               {defaultShapeFill === 'transparent' ? 'Use Solid' : 'Transparent'}
             </button>
@@ -1179,7 +1175,7 @@ export function PropertiesPanel({
             <input
               ref={defaultShapeFillRef}
               type="color"
-              value={defaultShapeFill !== 'transparent' ? defaultShapeFill : '#7C3AED'}
+              value={defaultShapeFill !== 'transparent' ? defaultShapeFill : '#ffffff'}
               onChange={(e) => setDefaultShapeFill(e.target.value)}
               className={styles.hiddenNativeColorInput}
             />
@@ -1255,7 +1251,7 @@ export function PropertiesPanel({
 
         {/* Drawing Hint */}
         <div className={styles.tipCard}>
-          <Square size={15} style={{ color: '#7c3aed', flexShrink: 0, marginTop: 2 }} />
+          <Square size={15} style={{ color: '#ffffff', flexShrink: 0, marginTop: 2 }} />
           <p className={styles.tipCardText}>
             Click and drag on the canvas to draw a custom shape. Hold <strong>Shift</strong> for 1:1 proportion, and <strong>Alt</strong> to draw from center.
           </p>
@@ -1313,7 +1309,10 @@ export function PropertiesPanel({
               <label className={styles.fieldLabel}>Font Family</label>
               <select
                 value={selectedLayer.fontFamily || 'Poppins'}
-                onChange={(e) => onUpdateLayer(selectedLayer.id, { fontFamily: e.target.value }, true)}
+                onChange={(e) => {
+                  onUpdateLayer(selectedLayer.id, { fontFamily: e.target.value }, true);
+                  loadGoogleFont(e.target.value);
+                }}
                 className={styles.selectDropdown}
               >
                 {FONT_FAMILIES.map((f) => (
@@ -1862,7 +1861,7 @@ export function PropertiesPanel({
                         {
                           glow: e.target.checked,
                           shadowBlur: e.target.checked ? 16 : selectedLayer.shadowBlur,
-                          shadowColor: e.target.checked ? '#7c3aed' : selectedLayer.shadowColor,
+                          shadowColor: e.target.checked ? '#ffffff' : selectedLayer.shadowColor,
                         },
                         true
                       )
@@ -1931,6 +1930,86 @@ export function PropertiesPanel({
 
           {/* Professional Object Rotation */}
           <LayerRotationSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
+
+          {/* Photoshop-Style Path Section (Edit Points, Convert to Path, Boolean Ops) */}
+          {selectedLayer.type === 'shape' && (
+            <div className={styles.propertySection} data-testid="shape-path-section" style={{ marginTop: 12 }}>
+              <div className={styles.sliderLabelRow}>
+                <label className={styles.fieldLabel} style={{ marginBottom: 0, fontWeight: 600 }}>
+                  Path
+                </label>
+              </div>
+              <div className={styles.pathActionButtonsRow}>
+                <button
+                  type="button"
+                  className={styles.pathActionBtn}
+                  onClick={() => {
+                    if (onSelectTool) {
+                      onSelectTool('pen');
+                    }
+                  }}
+                  title="Edit anchor points directly on canvas with Pen Tool"
+                  data-testid="btn-edit-points"
+                >
+                  <PenTool size={13} color="#b8b8b8" />
+                  <span>Edit Points</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.pathActionBtn}
+                  onClick={() => {
+                    const points = convertShapeLayerToVectorPoints(selectedLayer);
+                    const pathData = generateSvgPath(points, true);
+                    onUpdateLayer(
+                      selectedLayer.id,
+                      {
+                        shapeType: 'custom-path',
+                        points,
+                        pathData,
+                      },
+                      true
+                    );
+                    if (onSelectTool) {
+                      onSelectTool('pen');
+                    }
+                  }}
+                  title="Convert shape primitive to editable vector path"
+                  data-testid="btn-convert-to-path"
+                >
+                  <Spline size={13} color="#b8b8b8" />
+                  <span>Convert to Path</span>
+                </button>
+              </div>
+              <div className={styles.booleanOpsRow}>
+                <button type="button" className={styles.booleanOpBtn} title="Combine Shapes" data-testid="btn-path-combine">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <rect x="1" y="1" width="9" height="9" rx="1" />
+                    <rect x="6" y="6" width="9" height="9" rx="1" />
+                  </svg>
+                </button>
+                <button type="button" className={styles.booleanOpBtn} title="Subtract Front Shape" data-testid="btn-path-subtract">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <rect x="1" y="1" width="9" height="9" rx="1" />
+                    <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                  </svg>
+                </button>
+                <button type="button" className={styles.booleanOpBtn} title="Intersect Shape Areas" data-testid="btn-path-intersect">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <rect x="1" y="1" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                    <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                    <rect x="6" y="6" width="4" height="4" fill="currentColor" opacity="0.3" />
+                  </svg>
+                </button>
+                <button type="button" className={styles.booleanOpBtn} title="Exclude Overlapping Shapes" data-testid="btn-path-exclude">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <rect x="1" y="1" width="9" height="9" rx="1" />
+                    <rect x="6" y="6" width="9" height="9" rx="1" />
+                    <rect x="6" y="6" width="4" height="4" fill="#cbd5e1" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Layer Actions */}
           <div className={styles.layerActionButtonsRow}>
@@ -2005,7 +2084,7 @@ export function PropertiesPanel({
                 }}
               />
               <span className={styles.colorHexCode}>
-                {selectedLayer.fillColor ? selectedLayer.fillColor.toUpperCase() : '#7C3AED'}
+                {selectedLayer.fillColor ? selectedLayer.fillColor.toUpperCase() : '#ffffff'}
               </span>
               <input
                 ref={shapeFillInputRef}
@@ -2013,7 +2092,7 @@ export function PropertiesPanel({
                 value={
                   selectedLayer.fillColor && selectedLayer.fillColor !== 'transparent'
                     ? selectedLayer.fillColor
-                    : '#7C3AED'
+                    : '#ffffff'
                 }
                 onChange={(e) => onUpdateLayer(selectedLayer.id, { fillColor: e.target.value }, true)}
                 className={styles.hiddenColorPicker}
@@ -2171,6 +2250,86 @@ export function PropertiesPanel({
           {/* Professional Object Rotation */}
           <LayerRotationSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
 
+          {/* Photoshop-Style Path Section (Edit Points, Convert to Path, Boolean Ops) */}
+          {selectedLayer.type === 'shape' && (
+            <div className={styles.propertySection} data-testid="shape-path-section" style={{ marginTop: 12 }}>
+              <div className={styles.sliderLabelRow}>
+                <label className={styles.fieldLabel} style={{ marginBottom: 0, fontWeight: 600 }}>
+                  Path
+                </label>
+              </div>
+              <div className={styles.pathActionButtonsRow}>
+                <button
+                  type="button"
+                  className={styles.pathActionBtn}
+                  onClick={() => {
+                    if (onSelectTool) {
+                      onSelectTool('pen');
+                    }
+                  }}
+                  title="Edit anchor points directly on canvas with Pen Tool"
+                  data-testid="btn-edit-points"
+                >
+                  <PenTool size={13} color="#b8b8b8" />
+                  <span>Edit Points</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.pathActionBtn}
+                  onClick={() => {
+                    const points = convertShapeLayerToVectorPoints(selectedLayer);
+                    const pathData = generateSvgPath(points, true);
+                    onUpdateLayer(
+                      selectedLayer.id,
+                      {
+                        shapeType: 'custom-path',
+                        points,
+                        pathData,
+                      },
+                      true
+                    );
+                    if (onSelectTool) {
+                      onSelectTool('pen');
+                    }
+                  }}
+                  title="Convert shape primitive to editable vector path"
+                  data-testid="btn-convert-to-path"
+                >
+                  <Spline size={13} color="#b8b8b8" />
+                  <span>Convert to Path</span>
+                </button>
+              </div>
+              <div className={styles.booleanOpsRow}>
+                <button type="button" className={styles.booleanOpBtn} title="Combine Shapes" data-testid="btn-path-combine">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <rect x="1" y="1" width="9" height="9" rx="1" />
+                    <rect x="6" y="6" width="9" height="9" rx="1" />
+                  </svg>
+                </button>
+                <button type="button" className={styles.booleanOpBtn} title="Subtract Front Shape" data-testid="btn-path-subtract">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <rect x="1" y="1" width="9" height="9" rx="1" />
+                    <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                  </svg>
+                </button>
+                <button type="button" className={styles.booleanOpBtn} title="Intersect Shape Areas" data-testid="btn-path-intersect">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <rect x="1" y="1" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                    <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                    <rect x="6" y="6" width="4" height="4" fill="currentColor" opacity="0.3" />
+                  </svg>
+                </button>
+                <button type="button" className={styles.booleanOpBtn} title="Exclude Overlapping Shapes" data-testid="btn-path-exclude">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <rect x="1" y="1" width="9" height="9" rx="1" />
+                    <rect x="6" y="6" width="9" height="9" rx="1" />
+                    <rect x="6" y="6" width="4" height="4" fill="#cbd5e1" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Layer Actions */}
           <div className={styles.layerActionButtonsRow}>
             {onDuplicateLayer && (
@@ -2317,6 +2476,86 @@ export function PropertiesPanel({
 
           {/* Professional Object Rotation */}
           <LayerRotationSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
+
+          {/* Photoshop-Style Path Section (Edit Points, Convert to Path, Boolean Ops) */}
+          {selectedLayer.type === 'shape' && (
+            <div className={styles.propertySection} data-testid="shape-path-section" style={{ marginTop: 12 }}>
+              <div className={styles.sliderLabelRow}>
+                <label className={styles.fieldLabel} style={{ marginBottom: 0, fontWeight: 600 }}>
+                  Path
+                </label>
+              </div>
+              <div className={styles.pathActionButtonsRow}>
+                <button
+                  type="button"
+                  className={styles.pathActionBtn}
+                  onClick={() => {
+                    if (onSelectTool) {
+                      onSelectTool('pen');
+                    }
+                  }}
+                  title="Edit anchor points directly on canvas with Pen Tool"
+                  data-testid="btn-edit-points"
+                >
+                  <PenTool size={13} color="#b8b8b8" />
+                  <span>Edit Points</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.pathActionBtn}
+                  onClick={() => {
+                    const points = convertShapeLayerToVectorPoints(selectedLayer);
+                    const pathData = generateSvgPath(points, true);
+                    onUpdateLayer(
+                      selectedLayer.id,
+                      {
+                        shapeType: 'custom-path',
+                        points,
+                        pathData,
+                      },
+                      true
+                    );
+                    if (onSelectTool) {
+                      onSelectTool('pen');
+                    }
+                  }}
+                  title="Convert shape primitive to editable vector path"
+                  data-testid="btn-convert-to-path"
+                >
+                  <Spline size={13} color="#b8b8b8" />
+                  <span>Convert to Path</span>
+                </button>
+              </div>
+              <div className={styles.booleanOpsRow}>
+                <button type="button" className={styles.booleanOpBtn} title="Combine Shapes" data-testid="btn-path-combine">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <rect x="1" y="1" width="9" height="9" rx="1" />
+                    <rect x="6" y="6" width="9" height="9" rx="1" />
+                  </svg>
+                </button>
+                <button type="button" className={styles.booleanOpBtn} title="Subtract Front Shape" data-testid="btn-path-subtract">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <rect x="1" y="1" width="9" height="9" rx="1" />
+                    <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                  </svg>
+                </button>
+                <button type="button" className={styles.booleanOpBtn} title="Intersect Shape Areas" data-testid="btn-path-intersect">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <rect x="1" y="1" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                    <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                    <rect x="6" y="6" width="4" height="4" fill="currentColor" opacity="0.3" />
+                  </svg>
+                </button>
+                <button type="button" className={styles.booleanOpBtn} title="Exclude Overlapping Shapes" data-testid="btn-path-exclude">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                    <rect x="1" y="1" width="9" height="9" rx="1" />
+                    <rect x="6" y="6" width="9" height="9" rx="1" />
+                    <rect x="6" y="6" width="4" height="4" fill="#cbd5e1" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Layer Actions */}
           <div className={styles.layerActionButtonsRow}>
@@ -2543,7 +2782,7 @@ export function PropertiesPanel({
               onClick={() => onCanvasBgOptionChange?.('custom')}
               style={{ flex: 1, padding: '0.35rem 0.5rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}
             >
-              <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: canvasCustomColor || '#7c3aed', border: '1px solid rgba(0,0,0,0.15)' }} />
+              <span style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: canvasCustomColor || '#ffffff', border: '1px solid rgba(0,0,0,0.15)' }} />
               Color
             </button>
           </div>

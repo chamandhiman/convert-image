@@ -1,0 +1,501 @@
+/* =============================================================================
+   Searchable Font Select — Photoshop Classic Compact Dropdown System
+   Inherits theme seamlessly via CSS custom properties and theme selectors.
+   ========================================================================== */
+
+.fontSelectWrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Compact Trigger Button inside Contextual Toolbar */
+.triggerBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 22px;
+  min-width: 95px;
+  max-width: 135px;
+  padding: 0 6px;
+  background: var(--ed-bg-input, #ffffff);
+  border: 1px solid var(--ed-border, #cbd5e1);
+  border-radius: 3px;
+  color: var(--ed-text-primary, #1e293b);
+  font-size: 0.74rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.triggerBtn:hover {
+  background: var(--ed-bg-hover, #f1f5f9);
+  border-color: var(--ed-border-strong, #94a3b8);
+}
+
+.triggerBtnActive {
+  background: var(--ed-bg-active, #555555) !important;
+  border-color: var(--ed-border-strong, #666666) !important;
+  color: var(--ed-text-primary, #ffffff) !important;
+}
+
+.triggerText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  text-align: left;
+  font-size: 0.75rem;
+}
+
+.triggerChevron {
+  flex-shrink: 0;
+  color: var(--ed-text-muted, #64748b);
+  transition: transform 0.12s ease;
+}
+
+.triggerChevronOpen {
+  transform: rotate(180deg);
+}
+
+/* Hidden select for legacy DOM sync & automated testing */
+.hiddenSyncSelect {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Portaled Dropdown Flyout — Classic Photoshop Dark Surface */
+.dropdownFlyout {
+  position: fixed;
+  background: var(--ed-bg-surface-alt, #383838);
+  border: 1px solid var(--ed-border, #303030);
+  border-radius: 5px;
+  box-shadow: 0 10px 28px -4px rgba(0, 0, 0, 0.5), 0 3px 8px -2px rgba(0, 0, 0, 0.3);
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: dropdownFadeIn 0.1s ease-out;
+  color: var(--ed-text-primary, #E0E0E0);
+}
+
+@keyframes dropdownFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.searchHeader {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ed-border, #303030);
+  background: var(--ed-bg-surface-alt, #383838);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.searchInputWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 7px;
+  color: var(--ed-text-muted, #94a3b8);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  height: 26px;
+  padding: 0 24px 0 26px;
+  font-size: 0.75rem;
+  color: var(--ed-text-primary, #E0E0E0);
+  background: var(--ed-bg-input, #2c2c2c);
+  border: 1px solid var(--ed-border, #444444);
+  border-radius: 4px;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.12s ease;
+}
+
+.searchInput:focus {
+  border-color: #666666;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+.clearSearchBtn {
+  position: absolute;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 9999px;
+  background: var(--ed-bg-hover, #505050);
+  color: var(--ed-text-primary, #E0E0E0);
+  cursor: pointer;
+  padding: 0;
+}
+
+.clearSearchBtn:hover {
+  background: #606060;
+  color: #ffffff;
+}
+
+.categoryTabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  overflow-x: auto;
+  padding-bottom: 1px;
+  scrollbar-width: none;
+}
+
+.categoryTabs::-webkit-scrollbar {
+  display: none;
+}
+
+.catTab {
+  padding: 2px 6px;
+  font-size: 0.65rem;
+  font-weight: 500;
+  color: var(--ed-text-secondary, #C0C0C0);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.1s ease;
+}
+
+.catTab:hover {
+  color: var(--ed-text-primary, #ffffff);
+  background: var(--ed-bg-hover, #505050);
+}
+
+.catTabActive {
+  color: #ffffff;
+  background: var(--ed-bg-active, #555555);
+  border-color: var(--ed-border, #303030);
+  font-weight: 600;
+}
+
+/* Live Sample Preview Banner */
+.previewBanner {
+  padding: 5px 8px;
+  background: var(--ed-bg-surface, #444444);
+  border-bottom: 1px solid var(--ed-border, #303030);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.previewMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.previewFontName {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--ed-text-primary, #E0E0E0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.previewScriptTag {
+  font-size: 0.6rem;
+  font-weight: 600;
+  color: var(--ed-text-muted, #A0A0A0);
+  background: var(--ed-bg-surface-alt, #383838);
+  padding: 1px 5px;
+  border-radius: 3px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.previewSampleText {
+  font-size: 0.84rem;
+  line-height: 1.3;
+  color: var(--ed-text-primary, #E0E0E0);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Scrollable Font List */
+.fontList {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 120px;
+  padding: 3px 3px 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #555555 transparent;
+}
+
+.fontList::-webkit-scrollbar {
+  width: 5px;
+}
+
+.fontList::-webkit-scrollbar-thumb {
+  background: #505050;
+  border-radius: 3px;
+}
+
+.sectionBlock {
+  display: flex;
+  flex-direction: column;
+}
+
+.sectionSeparator {
+  height: 1px;
+  background: var(--ed-border, #303030);
+  margin: 4px 6px 3px;
+}
+
+.sectionHeading {
+  padding: 3px 6px 2px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ed-text-muted, #A0A0A0);
+  background: var(--ed-bg-surface-alt, #383838);
+  position: sticky;
+  top: -3px;
+  z-index: 2;
+}
+
+.categoryBlock {
+  display: flex;
+  flex-direction: column;
+}
+
+.categorySeparator {
+  height: 1px;
+  background: var(--ed-border-subtle, #303030);
+  margin: 3px 6px;
+}
+
+.categoryHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 6px 1px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--ed-text-secondary, #C0C0C0);
+}
+
+.categoryCount {
+  font-size: 0.6rem;
+  color: var(--ed-text-muted, #A0A0A0);
+  font-weight: 500;
+}
+
+/* Font Item Row — Compact 28px height */
+.fontItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ed-text-primary, #E0E0E0);
+  font-size: 0.78rem;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.08s ease;
+  box-sizing: border-box;
+}
+
+.fontItem:hover,
+.fontItemHighlighted {
+  background: var(--ed-bg-hover, #505050);
+  color: #ffffff;
+}
+
+.fontItemSelected {
+  background: var(--ed-bg-active, #555555);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.fontItemSelected.fontItemHighlighted {
+  background: var(--ed-bg-active, #555555);
+  color: #ffffff;
+}
+
+.fontItemMain {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.fontItemName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  flex-shrink: 1;
+}
+
+.fontItemSample {
+  font-size: 0.72rem;
+  color: var(--ed-text-secondary, #C0C0C0);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 105px;
+  flex-shrink: 0;
+}
+
+.fontItemRight {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.checkIcon {
+  color: #ffffff;
+}
+
+.noResults {
+  padding: 20px 10px;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ed-text-muted, #A0A0A0);
+}
+
+/* =============================================================================
+   Explicit Dark Mode Overrides (Guarantees NO white background in dark theme)
+   ========================================================================== */
+:global([data-editor-theme='dark']) .dropdownFlyout {
+  background: #383838 !important;
+  border-color: #303030 !important;
+  color: #E0E0E0 !important;
+}
+
+:global([data-editor-theme='dark']) .searchHeader {
+  background: #383838 !important;
+  border-bottom-color: #303030 !important;
+}
+
+:global([data-editor-theme='dark']) .searchInput {
+  background: #2c2c2c !important;
+  border-color: #444444 !important;
+  color: #E0E0E0 !important;
+}
+
+:global([data-editor-theme='dark']) .previewBanner {
+  background: #444444 !important;
+  border-bottom-color: #303030 !important;
+}
+
+:global([data-editor-theme='dark']) .previewFontName,
+:global([data-editor-theme='dark']) .previewSampleText {
+  color: #E0E0E0 !important;
+}
+
+:global([data-editor-theme='dark']) .sectionHeading {
+  background: #383838 !important;
+  color: #A0A0A0 !important;
+}
+
+:global([data-editor-theme='dark']) .fontItem {
+  color: #E0E0E0 !important;
+}
+
+:global([data-editor-theme='dark']) .fontItem:hover,
+:global([data-editor-theme='dark']) .fontItemHighlighted {
+  background: #505050 !important;
+  color: #ffffff !important;
+}
+
+:global([data-editor-theme='dark']) .fontItemSelected {
+  background: #555555 !important;
+  color: #ffffff !important;
+}
+
+
+/* =============================================================================
+   Explicit Dark Mode Overrides (Guarantees NO white background in dark theme)
+   ========================================================================== */
+:global([data-editor-theme='dark']) .dropdownFlyout {
+  background: #383838 !important;
+  border-color: #303030 !important;
+  color: #E0E0E0 !important;
+}
+
+:global([data-editor-theme='dark']) .searchHeader {
+  background: #383838 !important;
+  border-bottom-color: #303030 !important;
+}
+
+:global([data-editor-theme='dark']) .searchInput {
+  background: #2c2c2c !important;
+  border-color: #444444 !important;
+  color: #E0E0E0 !important;
+}
+
+:global([data-editor-theme='dark']) .previewBanner {
+  background: #444444 !important;
+  border-bottom-color: #303030 !important;
+}
+
+:global([data-editor-theme='dark']) .previewFontName,
+:global([data-editor-theme='dark']) .previewSampleText {
+  color: #E0E0E0 !important;
+}
+
+:global([data-editor-theme='dark']) .sectionHeading {
+  background: #383838 !important;
+  color: #A0A0A0 !important;
+}
+
+:global([data-editor-theme='dark']) .fontItem {
+  color: #E0E0E0 !important;
+}
+
+:global([data-editor-theme='dark']) .fontItem:hover,
+:global([data-editor-theme='dark']) .fontItemHighlighted {
+  background: #505050 !important;
+  color: #ffffff !important;
+}
+
+:global([data-editor-theme='dark']) .fontItemSelected {
+  background: #555555 !important;
+  color: #ffffff !important;
+}

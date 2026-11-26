@@ -55,14 +55,14 @@ export function CanvasSizeModal({
     }
   }, [isOpen, currentWidth, currentHeight, currentBgOption, currentBgColor, currentAnchor]);
 
-  // Global keydown (Enter to Apply, Escape to Cancel)
+  // Global keydown (Enter to Apply; Escape is disabled to prevent accidental dismissal)
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
+        // Disable closing on Escape to protect user inputs from being discarded
         e.preventDefault();
         e.stopPropagation();
-        onClose?.();
       } else if (e.key === 'Enter') {
         // Don't intercept if inside textarea or select dropdown
         if (e.target?.tagName === 'TEXTAREA' || e.target?.tagName === 'SELECT') return;
@@ -132,7 +132,6 @@ export function CanvasSizeModal({
   return (
     <div
       className={styles.modalBackdrop}
-      onClick={onClose}
       data-testid="modal-canvas-size"
       role="dialog"
       aria-modal="true"
@@ -248,7 +247,7 @@ export function CanvasSizeModal({
                 Existing canvas is anchored at{' '}
                 <strong>{ANCHOR_POINTS.find((a) => a.id === anchor)?.label || 'Center'}</strong>.
                 {diffW !== 0 || diffH !== 0 ? (
-                  <div style={{ marginTop: '2px', color: '#7c3aed', fontWeight: 600 }}>
+                  <div style={{ marginTop: '2px', color: '#ffffff', fontWeight: 600 }}>
                     Change: {diffW >= 0 ? `+${diffW}` : diffW} px W, {diffH >= 0 ? `+${diffH}` : diffH} px H
                   </div>
                 ) : null}
@@ -358,13 +357,14 @@ export function ImageResizeModal({
     }
   }, [isOpen, currentWidth, currentHeight]);
 
+  // Global keydown (Enter to Apply; Escape is disabled to prevent accidental dismissal)
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
+        // Disable closing on Escape to protect user inputs from being discarded
         e.preventDefault();
         e.stopPropagation();
-        onClose?.();
       } else if (e.key === 'Enter') {
         if (e.target?.tagName === 'TEXTAREA' || e.target?.tagName === 'SELECT') return;
         e.preventDefault();
@@ -441,7 +441,6 @@ export function ImageResizeModal({
   return (
     <div
       className={styles.modalBackdrop}
-      onClick={onClose}
       data-testid="modal-image-resize"
       role="dialog"
       aria-modal="true"
@@ -588,7 +587,7 @@ export function ImageResizeModal({
           {/* New Size Summary */}
           <div className={styles.currentDimsBanner}>
             <span>Resampled Result:</span>
-            <span className={styles.dimsValue} style={{ color: '#7c3aed' }}>
+            <span className={styles.dimsValue} style={{ color: '#ffffff' }}>
               {numW} × {numH} px ({newMp} MP)
             </span>
           </div>

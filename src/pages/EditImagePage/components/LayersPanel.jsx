@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { BLEND_MODE_GROUPS } from '../utils/layerEffectsCompositor';
 import {
   Layers as LayersIcon,
   Copy,
@@ -23,6 +24,10 @@ import {
   SquareCode,
   Folder,
   FolderPlus,
+  FolderOpen,
+  FolderMinus,
+  ChevronRight,
+  ChevronDown,
 } from 'lucide-react';
 import styles from './LayersPanel.module.css';
 
@@ -98,14 +103,21 @@ export function LayersPanel({
   selectedLayerIds = [],
   onSelectLayers,
   onSelectLayer,
+  onUpdateLayer,
   activeMaskLayerId = null,
   onSelectMaskTarget,
   onAddBlankLayer,
   onAddBlankLayerAbove,
   onAddBlankLayerBelow,
   onAddGroup,
+  onGroupSelected,
+  onUngroup,
+  onToggleGroupExpand,
+  onExpandAllGroups,
+  onCollapseAllGroups,
   onDuplicateLayer,
   onDuplicateLayers,
+  onDuplicateInto,
   onDeleteLayer,
   onDeleteLayers,
   onMoveLayer,
@@ -121,6 +133,9 @@ export function LayersPanel({
   onAddLayerMask,
   onDeleteLayerMask,
   onMergeLayers,
+  onFreeTransform,
+  onRasterizeLayer,
+  onConvertToSmartObject,
   sourceDocId = null,
   onTransferLayer = null,
 }) {
@@ -138,6 +153,28 @@ export function LayersPanel({
     : selectedLayerId
       ? [selectedLayerId]
       : [];
+
+  // Hierarchy & group helpers
+  const isHiddenByCollapsedGroup = (l) => {
+    let curPid = l.parentId;
+    while (curPid) {
+      const parent = layers.find((item) => item.id === curPid);
+      if (parent && parent.expanded === false) return true;
+      curPid = parent?.parentId;
+    }
+    return false;
+  };
+
+  const getLayerDepth = (l) => {
+    let depth = 0;
+    let curPid = l.parentId;
+    while (curPid) {
+      depth++;
+      const parent = layers.find((item) => item.id === curPid);
+      curPid = parent?.parentId;
+    }
+    return depth;
+  };
 
   // Close context menu on Escape or outside click
   useEffect(() => {
@@ -195,14 +232,51 @@ export function LayersPanel({
       onSelectLayer?.(layer.id);
     }
 
-    const menuW = 230;
-    const menuH = 410;
-    const x = Math.min(e.clientX || 200, window.innerWidth - menuW - 10);
-    const y = Math.min(e.clientY || 200, window.innerHeight - menuH - 10);
+    const isContextMenu = e.type === 'contextmenu';
+    const rect = e.currentTarget?.getBoundingClientRect?.();
+    const viewportW = window.innerWidth || document.documentElement.clientWidth || 1024;
+    const viewportH = window.innerHeight || document.documentElement.clientHeight || 768;
+
+    const menuW = 215;
+    const margin = 8;
+
+    // Horizontal placement: clamp within visible viewport
+    let x = isContextMenu || !rect ? (e.clientX || 200) : (rect.right - menuW);
+    if (x + menuW > viewportW - margin) {
+      x = viewportW - menuW - margin;
+    }
+    if (x < margin) {
+      x = margin;
+    }
+
+    // Vertical placement: calculate available viewport space
+    const triggerBottom = isContextMenu ? (e.clientY || 200) : (rect ? rect.bottom : 200);
+    const triggerTop = isContextMenu ? (e.clientY || 200) : (rect ? rect.top : 200);
+
+    const spaceBelow = viewportH - triggerBottom - margin;
+    const spaceAbove = triggerTop - margin;
+    const idealMaxHeight = 320;
+
+    const menuStyle = {
+      left: `${Math.round(x)}px`,
+    };
+
+    // If insufficient space below (< 220px) and more space above, open upward
+    if (spaceBelow < 220 && spaceAbove > spaceBelow) {
+      const maxHeight = Math.min(idealMaxHeight, Math.max(120, Math.floor(spaceAbove - 4)));
+      menuStyle.bottom = `${Math.round(viewportH - triggerTop + 4)}px`;
+      menuStyle.maxHeight = `${maxHeight}px`;
+    } else {
+      // Otherwise open downward
+      const maxHeight = Math.min(idealMaxHeight, Math.max(120, Math.floor(spaceBelow - 4)));
+      menuStyle.top = `${Math.round(triggerBottom + 4)}px`;
+      menuStyle.maxHeight = `${maxHeight}px`;
+    }
 
     setContextMenu({
-      x,
-      y,
+      style: menuStyle,
+      x: Math.round(x),
+      y: Math.round(triggerBottom + 4),
       layer,
     });
   };
@@ -212,6 +286,22 @@ export function LayersPanel({
   const canMoveDown = selectedIdx !== -1 && selectedIdx > 0;
 
   const currentActiveLayer = layers.find((l) => l.id === (activeSelectedIds[0] || selectedLayerId));
+
+  const hasLayerStyles = (l) => {
+    if (!l?.styles) return false;
+    return Boolean(
+      l.styles.dropShadow?.enabled ||
+      l.styles.innerShadow?.enabled ||
+      l.styles.outerGlow?.enabled ||
+      l.styles.innerGlow?.enabled ||
+      l.styles.stroke?.enabled ||
+      l.styles.colorOverlay?.enabled ||
+      l.styles.gradientOverlay?.enabled ||
+      l.styles.patternOverlay?.enabled ||
+      l.styles.bevelEmboss?.enabled ||
+      l.styles.satin?.enabled
+    );
+  };
 
   return (
     <div className={styles.layersContainer} data-testid="layers-panel">
@@ -230,6 +320,89 @@ export function LayersPanel({
           </span>
         </div>
       </div>
+
+      {/* 2. Photoshop-style Blending & Opacity Controls Bar */}
+      {hasImage && layers.length > 0 && (
+        <div className={styles.blendingBar} data-testid="layers-blending-bar">
+          <div className={styles.blendSelectRow}>
+            <select
+              value={currentActiveLayer?.blendMode || 'normal'}
+              onChange={(e) => {
+                if (currentActiveLayer) {
+                  onUpdateLayer?.(currentActiveLayer.id, { blendMode: e.target.value });
+                }
+              }}
+              disabled={!currentActiveLayer}
+              className={styles.layerBlendSelect}
+              data-testid="layer-panel-blend-select"
+              title="Layer Blend Mode"
+            >
+              {BLEND_MODE_GROUPS.map((g) => (
+                <optgroup key={g.group} label={g.group}>
+                  {g.modes.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+
+            <div className={styles.opacityInputWrap} title="Layer Opacity">
+              <span className={styles.opacityLabel}>Opacity:</span>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                value={currentActiveLayer?.opacity ?? 100}
+                onChange={(e) => {
+                  if (currentActiveLayer) {
+                    const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                    onUpdateLayer?.(currentActiveLayer.id, { opacity: val });
+                  }
+                }}
+                disabled={!currentActiveLayer}
+                className={styles.opacityNumberInput}
+                data-testid="layer-panel-opacity-input"
+              />
+              <span className={styles.percentSymbol}>%</span>
+            </div>
+          </div>
+
+          <div className={styles.fillOpacityRow}>
+            <button
+              type="button"
+              className={styles.fxQuickBtn}
+              onClick={() => currentActiveLayer && onOpenBlendingOptions?.(currentActiveLayer)}
+              disabled={!currentActiveLayer}
+              title="Add layer style / Blending Options..."
+              data-testid="layer-panel-fx-btn"
+            >
+              <span className={styles.fxText}>fx</span>
+            </button>
+
+            <div className={styles.opacityInputWrap} title="Fill Opacity (affects content only, preserving layer styles)">
+              <span className={styles.opacityLabel}>Fill:</span>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                value={currentActiveLayer?.fillOpacity ?? 100}
+                onChange={(e) => {
+                  if (currentActiveLayer) {
+                    const val = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                    onUpdateLayer?.(currentActiveLayer.id, { fillOpacity: val });
+                  }
+                }}
+                disabled={!currentActiveLayer}
+                className={styles.opacityNumberInput}
+                data-testid="layer-panel-fill-opacity-input"
+              />
+              <span className={styles.percentSymbol}>%</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 2. Interactive Layers Stack List (Reversed: top layer at top) */}
       <div
@@ -250,25 +423,38 @@ export function LayersPanel({
           [...layers]
             .map((layer, index) => ({ layer, index }))
             .reverse()
+            .filter(({ layer }) => !isHiddenByCollapsedGroup(layer))
             .map(({ layer, index }) => {
               const isSelected = activeSelectedIds.includes(layer.id);
               const isRenaming = renamingId === layer.id;
               const isClipped = Boolean(layer.clippingMask);
               const hasMask = Boolean(layer.mask);
               const isEditingMask = activeMaskLayerId === layer.id;
+              const isGroup = layer.type === 'group';
+              const depth = getLayerDepth(layer);
+              const childCount = isGroup
+                ? layers.filter((l) => l.parentId === layer.id).length
+                : 0;
 
               return (
                 <div
                   key={layer.id}
                   data-testid={`layer-row-${layer.id}`}
                   data-layer-id={layer.id}
+                  data-layer-type={layer.type || 'layer'}
                   data-layer-selected={isSelected ? 'true' : 'false'}
                   data-layer-hidden={layer.hidden ? 'true' : 'false'}
                   data-layer-locked={layer.locked ? 'true' : 'false'}
                   data-layer-clipped={isClipped ? 'true' : 'false'}
-                  className={`${styles.layerRow} ${isSelected ? styles.layerRowSelected : ''} ${layer.hidden ? styles.layerRowHidden : ''
-                    } ${layer.locked ? styles.layerRowLocked : ''} ${isClipped ? styles.clippedRow : ''
-                    } ${dragOverIdx === index ? styles.layerRowDragOver : ''}`}
+                  data-layer-depth={depth}
+                  data-is-group-child={depth > 0 ? 'true' : 'false'}
+                  className={`${styles.layerRow} ${isGroup ? styles.groupRow : ''} ${depth > 0 ? styles.groupChildRow : ''} ${isSelected ? styles.layerRowSelected : ''
+                    } ${layer.hidden ? styles.layerRowHidden : ''} ${layer.locked ? styles.layerRowLocked : ''
+                    } ${isClipped ? styles.clippedRow : ''} ${dragOverIdx === index ? styles.layerRowDragOver : ''
+                    }`}
+                  style={{
+                    paddingLeft: depth > 0 ? `${10 + depth * 18}px` : undefined,
+                  }}
                   draggable={!layer.locked}
                   onDragStart={(e) => {
                     e.stopPropagation();
@@ -343,7 +529,12 @@ export function LayersPanel({
                     const raw = e.dataTransfer.getData('text/plain');
                     const src = raw !== '' ? parseInt(raw, 10) : draggedIdx;
                     if (src !== null && !isNaN(src) && src !== index) {
-                      onReorderLayers(src, index);
+                      const srcLayer = layers[src];
+                      let targetParentId = layer.parentId || null;
+                      if (layer.type === 'group' && srcLayer && srcLayer.id !== layer.id) {
+                        targetParentId = layer.id;
+                      }
+                      onReorderLayers(src, index, targetParentId);
                     }
                     setDraggedIdx(null);
                     setDragOverIdx(null);
@@ -351,6 +542,20 @@ export function LayersPanel({
                   onClick={(e) => handleRowClick(e, layer, index)}
                   onContextMenu={(e) => handleOpenMenu(e, layer)}
                 >
+                  {/* Indented child guide elbow */}
+                  {depth > 0 && !isClipped && (
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        color: '#94a3b8',
+                        marginRight: '-4px',
+                        userSelect: 'none',
+                      }}
+                    >
+                      ↳
+                    </span>
+                  )}
+
                   {/* Clipping Mask Downward Elbow Arrow Indicator */}
                   {isClipped && (
                     <span className={styles.clippingArrow} data-testid="clipping-mask-arrow" title="Clipped to layer below">
@@ -362,6 +567,8 @@ export function LayersPanel({
                   <div
                     className={styles.dragHandle}
                     title="Drag to reorder"
+                    onClick={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => e.stopPropagation()}
                     onTouchStart={(e) => {
                       if (layer.locked) return;
                       touchStartRef.current = {
@@ -390,6 +597,51 @@ export function LayersPanel({
                     <GripVertical size={14} />
                   </div>
 
+                  {/* Expand/Collapse Chevron Button (For Group Folders) */}
+                  {isGroup && (
+                    <button
+                      type="button"
+                      className={styles.groupExpandBtn}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (onToggleGroupExpand) {
+                          onToggleGroupExpand(layer.id);
+                        } else {
+                          onUpdateLayer(layer.id, { expanded: layer.expanded === false ? true : false });
+                        }
+                      }}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      title={layer.expanded === false ? 'Expand Group' : 'Collapse Group'}
+                      aria-label={layer.expanded === false ? 'Expand Group' : 'Collapse Group'}
+                      data-testid={`group-expand-btn-${layer.id}`}
+                    >
+                      {layer.expanded === false ? (
+                        <ChevronRight size={14} />
+                      ) : (
+                        <ChevronDown size={14} />
+                      )}
+                    </button>
+                  )}
+
+                  {/* Group Folder Icon */}
+                  {isGroup && (
+                    <div
+                      className={styles.groupFolderIcon}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectLayer?.(layer.id);
+                      }}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      data-testid="group-folder-icon"
+                    >
+                      {layer.expanded === false ? (
+                        <Folder size={17} style={{ color: '#b8b8b8' }} />
+                      ) : (
+                        <FolderOpen size={17} style={{ color: '#b8b8b8' }} />
+                      )}
+                    </div>
+                  )}
+
                   {/* Visibility Toggle */}
                   <button
                     type="button"
@@ -398,7 +650,8 @@ export function LayersPanel({
                       e.stopPropagation();
                       onToggleHide(layer.id);
                     }}
-                    title={layer.hidden ? 'Show Layer' : 'Hide Layer'}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    title={layer.hidden ? (isGroup ? 'Show Group' : 'Show Layer') : (isGroup ? 'Hide Group' : 'Hide Layer')}
                     aria-label="Toggle Visibility"
                     data-testid={`layer-eye-${layer.id}`}
                   >
@@ -409,78 +662,99 @@ export function LayersPanel({
                     )}
                   </button>
 
-                  {/* Layer Checkerboard Thumbnail with Content Preview */}
-                  <div
-                    className={`${styles.layerThumbnail} ${!isEditingMask ? styles.thumbSelectedTarget : ''
-                      }`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectMaskTarget?.(null);
-                      onSelectLayer?.(layer.id);
-                    }}
-                    title="Click to edit layer contents"
-                    data-testid={`layer-thumb-${layer.id}`}
-                  >
-                    {layer.dataUrl ? (
-                      <img
-                        src={layer.dataUrl}
-                        alt={layer.name || 'Image'}
-                        className={styles.layerThumbImg}
-                      />
-                    ) : layer.type === 'image' || layer.type === 'blank' ? (
-                      <div className={styles.blankLayerThumb} />
-                    ) : layer.type === 'text' ? (
-                      <span className={styles.textBadgeIcon}>T</span>
-                    ) : layer.type === 'group' ? (
-                      <Folder size={18} style={{ color: '#7c3aed' }} />
-                    ) : layer.type === 'shape' ? (
-                      layer.shapeType === 'circle' ? (
-                        <div
-                          className={styles.circleThumb}
-                          style={{
-                            backgroundColor:
-                              layer.fillColor && layer.fillColor !== 'transparent'
-                                ? layer.fillColor
-                                : '#8b5cf6',
-                          }}
+                  {/* Non-Group Layer Checkerboard Thumbnail with Content Preview */}
+                  {!isGroup && (
+                    <div
+                      className={`${styles.layerThumbnail} ${!isEditingMask ? styles.thumbSelectedTarget : ''
+                        }`}
+                      draggable={false}
+                      onDragStart={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectMaskTarget?.(null);
+                        onSelectLayer?.(layer.id);
+                      }}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        onSelectMaskTarget?.(null);
+                        onSelectLayer?.(layer.id);
+                        onOpenBlendingOptions?.(layer);
+                      }}
+                      title="Double-click to open Layer Style / Blending Options"
+                      data-testid={`layer-thumb-${layer.id}`}
+                    >
+                      {layer.dataUrl ? (
+                        <img
+                          src={layer.dataUrl}
+                          alt={layer.name || 'Image'}
+                          className={styles.layerThumbImg}
                         />
-                      ) : layer.shapeType === 'rect' || layer.shapeType === 'rounded-rect' ? (
-                        <div
-                          className={styles.rectThumb}
-                          style={{
-                            backgroundColor:
-                              layer.fillColor && layer.fillColor !== 'transparent'
-                                ? layer.fillColor
-                                : '#ef4444',
-                          }}
-                        />
-                      ) : (
-                        <div
-                          className={styles.shapeSwatch}
-                          style={{
-                            backgroundColor:
-                              layer.fillColor && layer.fillColor !== 'transparent'
-                                ? layer.fillColor
-                                : '#eab308',
-                            borderColor: layer.strokeColor || '#ca8a04',
-                          }}
-                        />
-                      )
-                    ) : (
-                      /* Blank layer */
-                      <div className={styles.blankThumbInner} />
-                    )}
-                  </div>
+                      ) : layer.type === 'image' || layer.type === 'blank' ? (
+                        <div className={styles.blankLayerThumb} />
+                      ) : layer.type === 'text' ? (
+                        <span className={styles.textBadgeIcon}>T</span>
+                      ) : layer.type === 'shape' ? (() => {
+                        const thumbBg = layer.styles?.colorOverlay?.enabled
+                          ? layer.styles.colorOverlay.color
+                          : layer.styles?.gradientOverlay?.enabled
+                            ? `linear-gradient(${layer.styles.gradientOverlay.angle ?? 90}deg, ${layer.styles.gradientOverlay.color1 || '#333333'}, ${layer.styles.gradientOverlay.color2 || '#888888'})`
+                            : (layer.fillColor && layer.fillColor !== 'transparent' ? layer.fillColor : '#444444');
+                        const thumbOpacity = (layer.opacity ?? 100) / 100;
 
-                  {/* Layer Mask Thumbnail (if present) */}
-                  {hasMask && (
+                        return layer.shapeType === 'circle' ? (
+                          <div
+                            className={styles.circleThumb}
+                            style={{
+                              background: thumbBg,
+                              opacity: thumbOpacity,
+                            }}
+                          />
+                        ) : layer.shapeType === 'rect' || layer.shapeType === 'rounded-rect' ? (
+                          <div
+                            className={styles.rectThumb}
+                            style={{
+                              background: thumbBg,
+                              opacity: thumbOpacity,
+                            }}
+                          />
+                        ) : (
+                          <div
+                            className={styles.shapeSwatch}
+                            style={{
+                              background: thumbBg,
+                              opacity: thumbOpacity,
+                              borderColor: layer.styles?.stroke?.enabled ? layer.styles.stroke.color : (layer.strokeColor || '#ca8a04'),
+                            }}
+                          />
+                        );
+                      })() : (
+                        /* Blank layer */
+                        <div className={styles.blankThumbInner} />
+                      )}
+                    </div>
+                  )}
+
+                  {/* Layer Mask Thumbnail (if present and not group) */}
+                  {!isGroup && hasMask && (
                     <div
                       className={`${styles.maskThumbnail} ${isEditingMask ? styles.thumbSelectedTarget : ''
                         }`}
+                      draggable={false}
+                      onDragStart={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
                       onClick={(e) => {
                         e.stopPropagation();
                         onSelectMaskTarget?.(layer.id);
                         onSelectLayer?.(layer.id);
+                      }}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
                       }}
                       title="Layer Mask: click to paint/edit mask"
                       data-testid={`layer-mask-thumb-${layer.id}`}
@@ -515,14 +789,34 @@ export function LayersPanel({
                         data-testid="layer-rename-input"
                       />
                     ) : (
-                      <span
-                        className={styles.layerNameText}
-                        onDoubleClick={() => handleStartRename(layer)}
-                        title="Double-click to rename"
-                        data-testid={`layer-name-${layer.id}`}
-                      >
-                        {layer.name || (layer.type === 'text' ? layer.text || 'Text Layer' : 'Layer')}
-                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', overflow: 'hidden' }}>
+                        <span
+                          className={styles.layerNameText}
+                          onDoubleClick={() => handleStartRename(layer)}
+                          title="Double-click to rename"
+                          data-testid={`layer-name-${layer.id}`}
+                        >
+                          {layer.name || (isGroup ? 'Group' : layer.type === 'text' ? layer.text || 'Text Layer' : 'Layer')}
+                        </span>
+                        {isGroup && (
+                          <span className={styles.groupChildCount} data-testid={`group-count-${layer.id}`}>
+                            ({childCount})
+                          </span>
+                        )}
+                        {!isGroup && hasLayerStyles(layer) && (
+                          <span
+                            className={styles.fxBadge}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenBlendingOptions?.(layer);
+                            }}
+                            title="Layer Styles Active – click to edit"
+                            data-testid={`layer-fx-badge-${layer.id}`}
+                          >
+                            fx
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
 
@@ -531,7 +825,8 @@ export function LayersPanel({
                     type="button"
                     className={styles.threeDotBtn}
                     onClick={(e) => handleOpenMenu(e, layer)}
-                    title="Layer Options & Blending"
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    title={isGroup ? 'Group Options' : 'Layer Options & Blending'}
                     data-testid={`layer-menu-btn-${layer.id}`}
                   >
                     <MoreVertical size={14} />
@@ -545,7 +840,8 @@ export function LayersPanel({
                       e.stopPropagation();
                       onToggleLock(layer.id);
                     }}
-                    title={layer.locked ? 'Unlock Layer' : 'Lock Layer'}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    title={layer.locked ? (isGroup ? 'Unlock Group' : 'Unlock Layer') : (isGroup ? 'Lock Group' : 'Lock Layer')}
                     aria-label="Toggle Lock"
                     data-testid={`layer-lock-${layer.id}`}
                   >
@@ -697,205 +993,423 @@ export function LayersPanel({
           />
           <div
             className={styles.contextMenuPopup}
-            style={{ left: contextMenu.x, top: contextMenu.y }}
+            style={contextMenu.style || { left: contextMenu.x, top: contextMenu.y }}
             role="menu"
             data-testid="layer-context-menu"
           >
-            {/* Blending Options */}
-            <button
-              type="button"
-              className={styles.contextMenuItem}
-              onClick={() => {
-                setContextMenu(null);
-                onOpenBlendingOptions?.(contextMenu.layer);
-              }}
-              data-testid="menu-blending-options"
-            >
-              <Sliders size={13} />
-              <span>Blending Options...</span>
-            </button>
+            {contextMenu.layer.type === 'group' ? (
+              <>
+                {/* Rename Group */}
+                <button
+                  type="button"
+                  className={styles.contextMenuItem}
+                  onClick={() => {
+                    setContextMenu(null);
+                    handleStartRename(contextMenu.layer);
+                  }}
+                  data-testid="menu-rename-group"
+                >
+                  <Edit2 size={13} />
+                  <span className={styles.contextMenuLabel}>Rename Group</span>
+                </button>
 
-            <div className={styles.contextMenuDivider} />
+                {/* Duplicate Group */}
+                <button
+                  type="button"
+                  className={styles.contextMenuItem}
+                  onClick={() => {
+                    setContextMenu(null);
+                    onDuplicateLayer?.(contextMenu.layer.id);
+                  }}
+                  data-testid="menu-duplicate-group"
+                >
+                  <Copy size={13} />
+                  <span className={styles.contextMenuLabel}>Duplicate Group</span>
+                  <span className={styles.contextMenuShortcut}>Ctrl+J</span>
+                </button>
 
-            {/* Clipping Mask */}
-            <button
-              type="button"
-              className={styles.contextMenuItem}
-              onClick={() => {
-                setContextMenu(null);
-                onToggleClippingMask?.(contextMenu.layer.id);
-              }}
-              data-testid="menu-clipping-mask"
-            >
-              <CornerDownRight size={13} />
-              <span>
-                {contextMenu.layer.clippingMask
-                  ? 'Release Clipping Mask'
-                  : 'Create Clipping Mask'}
-              </span>
-            </button>
+                {/* Duplicate Group Into Another Document */}
+                {onDuplicateInto && (
+                  <button
+                    type="button"
+                    className={styles.contextMenuItem}
+                    onClick={() => {
+                      const targetLayer = contextMenu.layer;
+                      setContextMenu(null);
+                      onDuplicateInto(targetLayer);
+                    }}
+                    data-testid="menu-duplicate-group-into"
+                  >
+                    <Copy size={13} />
+                    <span className={styles.contextMenuLabel}>Duplicate Into...</span>
+                  </button>
+                )}
 
-            {/* Layer Mask Submenu / Toggle */}
-            {contextMenu.layer.mask ? (
-              <button
-                type="button"
-                className={styles.contextMenuItem}
-                onClick={() => {
-                  setContextMenu(null);
-                  onDeleteLayerMask?.(contextMenu.layer.id);
-                }}
-                data-testid="menu-delete-mask"
-              >
-                <SquareCode size={13} />
-                <span>Delete Layer Mask</span>
-              </button>
+                {/* Ungroup */}
+                <button
+                  type="button"
+                  className={styles.contextMenuItem}
+                  onClick={() => {
+                    setContextMenu(null);
+                    onUngroup?.();
+                  }}
+                  data-testid="menu-ungroup-group"
+                >
+                  <FolderMinus size={13} />
+                  <span className={styles.contextMenuLabel}>Ungroup</span>
+                  <span className={styles.contextMenuShortcut}>Ctrl+Shift+G</span>
+                </button>
+
+                <div className={styles.contextMenuDivider} />
+
+                {/* Move Up */}
+                <button
+                  type="button"
+                  className={styles.contextMenuItem}
+                  disabled={!canMoveUp}
+                  onClick={() => {
+                    setContextMenu(null);
+                    onMoveLayer?.(contextMenu.layer.id, 'up');
+                  }}
+                  data-testid="menu-move-up"
+                >
+                  <ArrowUp size={13} />
+                  <span className={styles.contextMenuLabel}>Move Up</span>
+                  <span className={styles.contextMenuShortcut}>Ctrl+]</span>
+                </button>
+
+                {/* Move Down */}
+                <button
+                  type="button"
+                  className={styles.contextMenuItem}
+                  disabled={!canMoveDown}
+                  onClick={() => {
+                    setContextMenu(null);
+                    onMoveLayer?.(contextMenu.layer.id, 'down');
+                  }}
+                  data-testid="menu-move-down"
+                >
+                  <ArrowDown size={13} />
+                  <span className={styles.contextMenuLabel}>Move Down</span>
+                  <span className={styles.contextMenuShortcut}>Ctrl+[</span>
+                </button>
+
+                <div className={styles.contextMenuDivider} />
+
+                {/* Delete Group */}
+                <button
+                  type="button"
+                  className={`${styles.contextMenuItem} ${styles.contextMenuItemDanger}`}
+                  onClick={() => {
+                    setContextMenu(null);
+                    onDeleteLayer?.(contextMenu.layer.id);
+                  }}
+                  data-testid="menu-delete-group"
+                >
+                  <Trash2 size={13} />
+                  <span className={styles.contextMenuLabel}>Delete Group</span>
+                  <span className={styles.contextMenuShortcut}>Del</span>
+                </button>
+              </>
             ) : (
               <>
+                {/* Blending Options */}
                 <button
                   type="button"
                   className={styles.contextMenuItem}
                   onClick={() => {
                     setContextMenu(null);
-                    onAddLayerMask?.(contextMenu.layer.id, 'reveal-all');
+                    onOpenBlendingOptions?.(contextMenu.layer);
                   }}
-                  data-testid="menu-add-mask-reveal"
+                  data-testid="menu-blending-options"
                 >
-                  <SquareCode size={13} />
-                  <span>Add Layer Mask (Reveal All)</span>
+                  <Sliders size={13} />
+                  <span className={styles.contextMenuLabel}>Blending Options...</span>
                 </button>
+
+                <div className={styles.contextMenuDivider} />
+
+                {/* Group Selected Layers */}
                 <button
                   type="button"
                   className={styles.contextMenuItem}
                   onClick={() => {
                     setContextMenu(null);
-                    onAddLayerMask?.(contextMenu.layer.id, 'hide-all');
+                    onGroupSelected?.();
                   }}
-                  data-testid="menu-add-mask-hide"
+                  data-testid="menu-group-selected"
                 >
-                  <SquareCode size={13} />
-                  <span>Add Layer Mask (Hide All)</span>
+                  <Folder size={13} />
+                  <span className={styles.contextMenuLabel}>Group Selected Layers</span>
+                  <span className={styles.contextMenuShortcut}>Ctrl+G</span>
+                </button>
+
+                {/* Ungroup Layer */}
+                {contextMenu.layer.parentId && (
+                  <button
+                    type="button"
+                    className={styles.contextMenuItem}
+                    onClick={() => {
+                      setContextMenu(null);
+                      onUngroup?.();
+                    }}
+                    data-testid="menu-ungroup-layer"
+                  >
+                    <FolderMinus size={13} />
+                    <span className={styles.contextMenuLabel}>Ungroup</span>
+                    <span className={styles.contextMenuShortcut}>Ctrl+Shift+G</span>
+                  </button>
+                )}
+
+                <div className={styles.contextMenuDivider} />
+
+                {/* Clipping Mask */}
+                <button
+                  type="button"
+                  className={styles.contextMenuItem}
+                  onClick={() => {
+                    setContextMenu(null);
+                    onToggleClippingMask?.(contextMenu.layer.id);
+                  }}
+                  data-testid="menu-clipping-mask"
+                >
+                  <CornerDownRight size={13} />
+                  <span className={styles.contextMenuLabel}>
+                    {contextMenu.layer.clippingMask
+                      ? 'Release Clipping Mask'
+                      : 'Create Clipping Mask'}
+                  </span>
+                </button>
+
+                {/* Layer Mask Submenu / Toggle */}
+                {contextMenu.layer.mask ? (
+                  <button
+                    type="button"
+                    className={styles.contextMenuItem}
+                    onClick={() => {
+                      setContextMenu(null);
+                      onDeleteLayerMask?.(contextMenu.layer.id);
+                    }}
+                    data-testid="menu-delete-mask"
+                  >
+                    <SquareCode size={13} />
+                    <span className={styles.contextMenuLabel}>Delete Layer Mask</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.contextMenuItem}
+                      onClick={() => {
+                        setContextMenu(null);
+                        onAddLayerMask?.(contextMenu.layer.id, 'reveal-all');
+                      }}
+                      data-testid="menu-add-mask-reveal"
+                    >
+                      <SquareCode size={13} />
+                      <span className={styles.contextMenuLabel}>Add Layer Mask (Reveal All)</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.contextMenuItem}
+                      onClick={() => {
+                        setContextMenu(null);
+                        onAddLayerMask?.(contextMenu.layer.id, 'hide-all');
+                      }}
+                      data-testid="menu-add-mask-hide"
+                    >
+                      <SquareCode size={13} />
+                      <span className={styles.contextMenuLabel}>Add Layer Mask (Hide All)</span>
+                    </button>
+                  </>
+                )}
+
+                <div className={styles.contextMenuDivider} />
+
+                {/* Merge Layers (when 2+ layers selected) */}
+                {activeSelectedIds.length > 1 && (
+                  <button
+                    type="button"
+                    className={styles.contextMenuItem}
+                    onClick={() => {
+                      setContextMenu(null);
+                      onMergeLayers?.(activeSelectedIds);
+                    }}
+                    data-testid="menu-merge-layers"
+                  >
+                    <Layers size={13} />
+                    <span className={styles.contextMenuLabel}>Merge Selected Layers</span>
+                  </button>
+                )}
+
+                {/* Duplicate */}
+                <button
+                  type="button"
+                  className={styles.contextMenuItem}
+                  onClick={() => {
+                    setContextMenu(null);
+                    onDuplicateLayer?.(contextMenu.layer.id);
+                  }}
+                  data-testid="menu-duplicate-layer"
+                >
+                  <Copy size={13} />
+                  <span className={styles.contextMenuLabel}>Duplicate Layer</span>
+                  <span className={styles.contextMenuShortcut}>Ctrl+J</span>
+                </button>
+
+                {/* Duplicate Into Another Document */}
+                {onDuplicateInto && (
+                  <button
+                    type="button"
+                    className={styles.contextMenuItem}
+                    onClick={() => {
+                      const targetLayer = contextMenu.layer;
+                      setContextMenu(null);
+                      onDuplicateInto(targetLayer);
+                    }}
+                    data-testid="menu-duplicate-into"
+                  >
+                    <Copy size={13} />
+                    <span className={styles.contextMenuLabel}>Duplicate Into...</span>
+                  </button>
+                )}
+
+                {/* Rename */}
+                <button
+                  type="button"
+                  className={styles.contextMenuItem}
+                  onClick={() => {
+                    setContextMenu(null);
+                    handleStartRename(contextMenu.layer);
+                  }}
+                  data-testid="menu-rename-layer"
+                >
+                  <Edit2 size={13} />
+                  <span className={styles.contextMenuLabel}>Rename Layer</span>
+                </button>
+
+                <div className={styles.contextMenuDivider} />
+
+                {/* Move Up */}
+                <button
+                  type="button"
+                  className={styles.contextMenuItem}
+                  disabled={!canMoveUp}
+                  onClick={() => {
+                    setContextMenu(null);
+                    onMoveLayer?.(contextMenu.layer.id, 'up');
+                  }}
+                  data-testid="menu-move-up"
+                >
+                  <ArrowUp size={13} />
+                  <span className={styles.contextMenuLabel}>Move Up</span>
+                  <span className={styles.contextMenuShortcut}>Ctrl+]</span>
+                </button>
+
+                {/* Move Down */}
+                <button
+                  type="button"
+                  className={styles.contextMenuItem}
+                  disabled={!canMoveDown}
+                  onClick={() => {
+                    setContextMenu(null);
+                    onMoveLayer?.(contextMenu.layer.id, 'down');
+                  }}
+                  data-testid="menu-move-down"
+                >
+                  <ArrowDown size={13} />
+                  <span className={styles.contextMenuLabel}>Move Down</span>
+                  <span className={styles.contextMenuShortcut}>Ctrl+[</span>
+                </button>
+
+                {/* Bring to Front */}
+                <button
+                  type="button"
+                  className={styles.contextMenuItem}
+                  disabled={!canMoveUp}
+                  onClick={() => {
+                    setContextMenu(null);
+                    onBringToFront?.(contextMenu.layer.id);
+                  }}
+                  data-testid="menu-bring-front"
+                >
+                  <ChevronsUp size={13} />
+                  <span className={styles.contextMenuLabel}>Bring to Front</span>
+                  <span className={styles.contextMenuShortcut}>Ctrl+Shift+]</span>
+                </button>
+
+                {/* Send to Back */}
+                <button
+                  type="button"
+                  className={styles.contextMenuItem}
+                  disabled={!canMoveDown}
+                  onClick={() => {
+                    setContextMenu(null);
+                    onSendToBack?.(contextMenu.layer.id);
+                  }}
+                  data-testid="menu-send-back"
+                >
+                  <ChevronsDown size={13} />
+                  <span className={styles.contextMenuLabel}>Send to Back</span>
+                  <span className={styles.contextMenuShortcut}>Ctrl+Shift+[</span>
+                </button>
+
+                <div className={styles.contextMenuDivider} />
+
+                {/* Delete */}
+                <button
+                  type="button"
+                  className={`${styles.contextMenuItem} ${styles.contextMenuItemDanger}`}
+                  onClick={() => {
+                    setContextMenu(null);
+                    onDeleteLayer?.(contextMenu.layer.id);
+                  }}
+                  data-testid="menu-delete-layer"
+                >
+                  <Trash2 size={13} />
+                  <span className={styles.contextMenuLabel}>Delete Layer</span>
+                  <span className={styles.contextMenuShortcut}>Del</span>
                 </button>
               </>
             )}
 
+            {/* Global Group Options */}
             <div className={styles.contextMenuDivider} />
-
-            {/* Merge Layers (when 2+ layers selected) */}
-            {activeSelectedIds.length > 1 && (
-              <button
-                type="button"
-                className={styles.contextMenuItem}
-                onClick={() => {
-                  setContextMenu(null);
-                  onMergeLayers?.(activeSelectedIds);
-                }}
-                data-testid="menu-merge-layers"
-              >
-                <Layers size={13} />
-                <span>Merge Selected Layers</span>
-              </button>
-            )}
-
-            {/* Duplicate */}
             <button
               type="button"
               className={styles.contextMenuItem}
               onClick={() => {
                 setContextMenu(null);
-                onDuplicateLayer?.(contextMenu.layer.id);
+                onAddGroup?.();
               }}
-              data-testid="menu-duplicate-layer"
+              data-testid="menu-new-group"
             >
-              <Copy size={13} />
-              <span>Duplicate Layer</span>
+              <FolderPlus size={13} />
+              <span className={styles.contextMenuLabel}>New Group</span>
             </button>
-
-            {/* Rename */}
             <button
               type="button"
               className={styles.contextMenuItem}
               onClick={() => {
                 setContextMenu(null);
-                handleStartRename(contextMenu.layer);
+                onCollapseAllGroups?.();
               }}
-              data-testid="menu-rename-layer"
+              data-testid="menu-collapse-all-groups"
             >
-              <Edit2 size={13} />
-              <span>Rename Layer</span>
+              <Folder size={13} />
+              <span className={styles.contextMenuLabel}>Collapse All Groups</span>
             </button>
-
-            <div className={styles.contextMenuDivider} />
-
-            {/* Move Up */}
             <button
               type="button"
               className={styles.contextMenuItem}
-              disabled={!canMoveUp}
               onClick={() => {
                 setContextMenu(null);
-                onMoveLayer?.(contextMenu.layer.id, 'up');
+                onExpandAllGroups?.();
               }}
+              data-testid="menu-expand-all-groups"
             >
-              <ArrowUp size={13} />
-              <span>Move Up (Ctrl+])</span>
-            </button>
-
-            {/* Move Down */}
-            <button
-              type="button"
-              className={styles.contextMenuItem}
-              disabled={!canMoveDown}
-              onClick={() => {
-                setContextMenu(null);
-                onMoveLayer?.(contextMenu.layer.id, 'down');
-              }}
-            >
-              <ArrowDown size={13} />
-              <span>Move Down (Ctrl+[)</span>
-            </button>
-
-            {/* Bring to Front */}
-            <button
-              type="button"
-              className={styles.contextMenuItem}
-              disabled={!canMoveUp}
-              onClick={() => {
-                setContextMenu(null);
-                onBringToFront?.(contextMenu.layer.id);
-              }}
-            >
-              <ChevronsUp size={13} />
-              <span>Bring to Front (Ctrl+Shift+])</span>
-            </button>
-
-            {/* Send to Back */}
-            <button
-              type="button"
-              className={styles.contextMenuItem}
-              disabled={!canMoveDown}
-              onClick={() => {
-                setContextMenu(null);
-                onSendToBack?.(contextMenu.layer.id);
-              }}
-            >
-              <ChevronsDown size={13} />
-              <span>Send to Back (Ctrl+Shift+[)</span>
-            </button>
-
-            <div className={styles.contextMenuDivider} />
-
-            {/* Delete */}
-            <button
-              type="button"
-              className={`${styles.contextMenuItem} ${styles.contextMenuItemDanger}`}
-              onClick={() => {
-                setContextMenu(null);
-                onDeleteLayer?.(contextMenu.layer.id);
-              }}
-              data-testid="menu-delete-layer"
-            >
-              <Trash2 size={13} />
-              <span>Delete Layer</span>
+              <FolderOpen size={13} />
+              <span className={styles.contextMenuLabel}>Expand All Groups</span>
             </button>
           </div>
         </>

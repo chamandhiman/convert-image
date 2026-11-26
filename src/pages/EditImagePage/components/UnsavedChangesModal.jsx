@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AlertTriangle, Save, Trash2, X } from 'lucide-react';
+import { FileWarning, Save, Trash2, X } from 'lucide-react';
 import styles from './UnsavedChangesModal.module.css';
 
 export function UnsavedChangesModal({
@@ -9,13 +9,14 @@ export function UnsavedChangesModal({
   onDiscardAndClose,
   onCancel,
 }) {
-  // Close on Escape, Save & Close on Enter
+  // Save & Close on Enter; Escape is disabled to prevent accidental dismissal
   useEffect(() => {
     function handleKeyDown(e) {
       if (!isOpen) return;
       if (e.key === 'Escape') {
+        // Modal must not close on Escape
         e.preventDefault();
-        onCancel?.();
+        e.stopPropagation();
       } else if (e.key === 'Enter') {
         e.preventDefault();
         onSaveAndClose?.();
@@ -23,14 +24,13 @@ export function UnsavedChangesModal({
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onCancel, onSaveAndClose]);
+  }, [isOpen, onSaveAndClose]);
 
   if (!isOpen) return null;
 
   return (
     <div
       className={styles.modalBackdrop}
-      onClick={onCancel}
       role="dialog"
       aria-modal="true"
       aria-labelledby="unsaved-modal-title"
@@ -42,7 +42,7 @@ export function UnsavedChangesModal({
       >
         <div className={styles.modalHeader}>
           <div className={styles.iconCircle}>
-            <AlertTriangle size={20} className={styles.alertIcon} />
+            <FileWarning size={18} className={styles.alertIcon} />
           </div>
           <div className={styles.titleColumn}>
             <h3 id="unsaved-modal-title" className={styles.modalTitle}>

@@ -86,9 +86,97 @@ export function samplePolygonFromPoints(points, closed = true, steps = 8) {
 }
 
 /**
- * Find the closest point on segment i -> (i+1) to (px, py).
+ * Split a cubic Bézier segment at parameter t (0 < t < 1) using De Casteljau's algorithm.
  */
-export function findClosestSegment(points, px, py, closed = true, threshold = 10) {
+export function splitBezierSegment(p1, p2, t) {
+  const p0 = { x: p1.x, y: p1.y };
+  const p1_ctrl = p1.cp2 ? { x: p1.cp2.x, y: p1.cp2.y } : { x: p1.x, y: p1.y };
+  const p2_ctrl = p2.cp1 ? { x: p2.cp1.x, y: p2.cp1.y } : { x: p2.x, y: p2.y };
+  const p3 = { x: p2.x, y: p2.y };
+
+  const hasCurve = Boolean(
+    (p1.cp2 && (p1.cp2.x !== p1.x || p1.cp2.y !== p1.y)) ||
+    (p2.cp1 && (p2.cp1.x !== p2.x || p2.cp1.y !== p2.y))
+  );
+
+  if (!hasCurve) {
+    const projX = Math.round(p0.x + t * (p3.x - p0.x));
+    const projY = Math.round(p0.y + t * (p3.y - p0.y));
+    return {
+      p1Update: { ...p1 },
+      newPoint: { x: projX, y: projY, type: 'corner' },
+      p2Update: { ...p2 },
+    };
+  }
+
+  const lerp = (a, b, r) => ({
+    x: a.x + r * (b.x - a.x),
+    y: a.y + r * (b.y - a.y),
+  });
+
+  const p01 = lerp(p0, p1_ctrl, t);
+  const p12 = lerp(p1_ctrl, p2_ctrl, t);
+  const p23 = lerp(p2_ctrl, p3, t);
+
+  const p012 = lerp(p01, p12, t);
+  const p123 = lerp(p12, p23, t);
+
+  const p0123 = lerp(p012, p123, t);
+
+  return {
+    p1Update: {
+      ...p1,
+      cp2: { x: Math.round(p01.x), y: Math.round(p01.y) },
+    },
+    newPoint: {
+      x: Math.round(p0123.x),
+      y: Math.round(p0123.y),
+      type: 'smooth',
+      cp1: { x: Math.round(p012.x), y: Math.round(p012.y) },
+      cp2: { x: Math.round(p123.x), y: Math.round(p123.y) },
+    },
+    p2Update: {
+      ...p2,
+      cp1: { x: Math.round(p23.x), y: Math.round(p23.y) },
+    },
+  };
+}
+
+/**
+ * Insert an anchor point on segment i -> (i+1) with accurate curve splitting.
+ */
+export function insertPointOnSegment(points, segmentIndex, t, projX, projY, _closed = true) {
+  if (!points || points.length < 2) return points;
+  const nextPoints = points.map((p) => ({
+    ...p,
+    cp1: p.cp1 ? { ...p.cp1 } : undefined,
+    cp2: p.cp2 ? { ...p.cp2 } : undefined,
+  }));
+
+  const i1 = segmentIndex;
+  const i2 = (segmentIndex + 1) % points.length;
+  const p1 = nextPoints[i1];
+  const p2 = nextPoints[i2];
+
+  const clampedT = Math.max(0.05, Math.min(0.95, t ?? 0.5));
+  const split = splitBezierSegment(p1, p2, clampedT);
+
+  nextPoints[i1] = split.p1Update;
+  nextPoints[i2] = split.p2Update;
+
+  if (projX !== undefined && projY !== undefined) {
+    split.newPoint.x = Math.round(projX);
+    split.newPoint.y = Math.round(projY);
+  }
+
+  nextPoints.splice(segmentIndex + 1, 0, split.newPoint);
+  return nextPoints;
+}
+
+/**
+ * Find the closest point on segment i -> (i+1) to (px, py), supporting both straight and curved segments.
+ */
+export function findClosestSegment(points, px, py, closed = true, threshold = 16) {
   if (!points || points.length < 2) return null;
 
   const numSegments = closed ? points.length : points.length - 1;
@@ -99,29 +187,64 @@ export function findClosestSegment(points, px, py, closed = true, threshold = 10
     const p1 = points[i];
     const p2 = points[(i + 1) % points.length];
 
-    const dx = p2.x - p1.x;
-    const dy = p2.y - p1.y;
-    const lenSq = dx * dx + dy * dy;
+    const hasCp2 = Boolean(p1.cp2 && (p1.cp2.x !== p1.x || p1.cp2.y !== p1.y));
+    const hasCp1 = Boolean(p2.cp1 && (p2.cp1.x !== p2.x || p2.cp1.y !== p2.y));
 
-    if (lenSq === 0) continue;
+    if (hasCp2 || hasCp1) {
+      // Curved segment: sample 16 points along the cubic Bézier curve
+      const c1x = hasCp2 ? p1.cp2.x : p1.x;
+      const c1y = hasCp2 ? p1.cp2.y : p1.y;
+      const c2x = hasCp1 ? p2.cp1.x : p2.x;
+      const c2y = hasCp1 ? p2.cp1.y : p2.y;
 
-    let t = ((px - p1.x) * dx + (py - p1.y) * dy) / lenSq;
-    t = Math.max(0.05, Math.min(0.95, t));
+      const steps = 16;
+      for (let s = 1; s < steps; s++) {
+        const t = s / steps;
+        const mt = 1 - t;
+        const curX = mt * mt * mt * p1.x + 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t * t * t * p2.x;
+        const curY = mt * mt * mt * p1.y + 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t * t * t * p2.y;
+        const dist = Math.hypot(px - curX, py - curY);
 
-    const projX = p1.x + t * dx;
-    const projY = p1.y + t * dy;
-    const dist = Math.hypot(px - projX, py - projY);
+        if (dist < minDistance) {
+          minDistance = dist;
+          closest = {
+            segmentIndex: i,
+            insertIndex: i + 1,
+            projectedX: Math.round(curX),
+            projectedY: Math.round(curY),
+            t,
+            distance: dist,
+            hasCurve: true,
+          };
+        }
+      }
+    } else {
+      // Straight segment
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const lenSq = dx * dx + dy * dy;
 
-    if (dist < minDistance) {
-      minDistance = dist;
-      closest = {
-        segmentIndex: i,
-        insertIndex: i + 1,
-        projectedX: Math.round(projX),
-        projectedY: Math.round(projY),
-        t,
-        distance: dist,
-      };
+      if (lenSq === 0) continue;
+
+      let t = ((px - p1.x) * dx + (py - p1.y) * dy) / lenSq;
+      t = Math.max(0.05, Math.min(0.95, t));
+
+      const projX = p1.x + t * dx;
+      const projY = p1.y + t * dy;
+      const dist = Math.hypot(px - projX, py - projY);
+
+      if (dist < minDistance) {
+        minDistance = dist;
+        closest = {
+          segmentIndex: i,
+          insertIndex: i + 1,
+          projectedX: Math.round(projX),
+          projectedY: Math.round(projY),
+          t,
+          distance: dist,
+          hasCurve: false,
+        };
+      }
     }
   }
 
@@ -129,7 +252,8 @@ export function findClosestSegment(points, px, py, closed = true, threshold = 10
 }
 
 /**
- * Convert a standard shape layer (rect, circle, triangle, etc.) to editable vector points.
+ * Convert a standard shape layer (rect, circle, triangle, rounded-rect, polygon, star, etc.)
+ * to editable vector points without rasterizing.
  */
 export function convertShapeLayerToVectorPoints(layer) {
   const w = layer.width || 100;
@@ -137,7 +261,11 @@ export function convertShapeLayerToVectorPoints(layer) {
   const shapeType = layer.shapeType || 'rect';
 
   if (layer.points && layer.points.length >= 3) {
-    return layer.points;
+    return layer.points.map((p) => ({
+      ...p,
+      cp1: p.cp1 ? { ...p.cp1 } : undefined,
+      cp2: p.cp2 ? { ...p.cp2 } : undefined,
+    }));
   }
 
   if (shapeType === 'triangle') {
@@ -161,39 +289,100 @@ export function convertShapeLayerToVectorPoints(layer) {
         x: cx,
         y: 0,
         type: 'smooth',
-        cp1: { x: cx - rx * k, y: 0 },
-        cp2: { x: cx + rx * k, y: 0 },
+        cp1: { x: Math.round(cx - rx * k), y: 0 },
+        cp2: { x: Math.round(cx + rx * k), y: 0 },
       },
       {
         x: w,
         y: cy,
         type: 'smooth',
-        cp1: { x: w, y: cy - ry * k },
-        cp2: { x: w, y: cy + ry * k },
+        cp1: { x: w, y: Math.round(cy - ry * k) },
+        cp2: { x: w, y: Math.round(cy + ry * k) },
       },
       {
         x: cx,
         y: h,
         type: 'smooth',
-        cp1: { x: cx + rx * k, y: h },
-        cp2: { x: cx - rx * k, y: h },
+        cp1: { x: Math.round(cx + rx * k), y: h },
+        cp2: { x: Math.round(cx - rx * k), y: h },
       },
       {
         x: 0,
         y: cy,
         type: 'smooth',
-        cp1: { x: 0, y: cy + ry * k },
-        cp2: { x: 0, y: cy - ry * k },
+        cp1: { x: 0, y: Math.round(cy + ry * k) },
+        cp2: { x: 0, y: Math.round(cy - ry * k) },
       },
     ];
   }
 
-  // Default: Rectangle / Rounded-rect / Polygon 4 corners
+  if (shapeType === 'polygon') {
+    const pts = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 - Math.PI / 2;
+      pts.push({
+        x: Math.round(w / 2 + (w / 2) * Math.cos(a)),
+        y: Math.round(h / 2 + (h / 2) * Math.sin(a)),
+        type: 'corner',
+      });
+    }
+    return pts;
+  }
+
+  if (shapeType === 'star') {
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? Math.min(w, h) / 2 : (Math.min(w, h) / 2) * 0.45;
+      const a = (i * Math.PI) / 5 - Math.PI / 2;
+      pts.push({
+        x: Math.round(w / 2 + r * Math.cos(a)),
+        y: Math.round(h / 2 + r * Math.sin(a)),
+        type: 'corner',
+      });
+    }
+    return pts;
+  }
+
+  if (shapeType === 'rounded-rect' || (shapeType === 'rect' && layer.borderRadius > 0)) {
+    const r = Math.min(layer.borderRadius || 16, w / 2, h / 2);
+    const k = 0.5522847498 * r;
+    return [
+      { x: r, y: 0, type: 'corner', cp1: { x: Math.round(r - k), y: 0 } },
+      { x: w - r, y: 0, type: 'corner', cp2: { x: Math.round(w - r + k), y: 0 } },
+      { x: w, y: r, type: 'corner', cp1: { x: w, y: Math.round(r - k) } },
+      { x: w, y: h - r, type: 'corner', cp2: { x: w, y: Math.round(h - r + k) } },
+      { x: w - r, y: h, type: 'corner', cp1: { x: Math.round(w - r + k), y: h } },
+      { x: r, y: h, type: 'corner', cp2: { x: Math.round(r - k), y: h } },
+      { x: 0, y: h - r, type: 'corner', cp1: { x: 0, y: Math.round(h - r + k) } },
+      { x: 0, y: r, type: 'corner', cp2: { x: 0, y: Math.round(r - k) } },
+    ];
+  }
+
+  // Default: Rectangle 4 corners
   return [
     { x: 0, y: 0, type: 'corner' },
     { x: w, y: 0, type: 'corner' },
     { x: w, y: h, type: 'corner' },
     { x: 0, y: h, type: 'corner' },
   ];
+}
+
+/**
+ * Determine if a point (px, py) is inside a polygon using ray-casting algorithm.
+ * Works for any closed convex or concave polygon.
+ */
+export function isPointInPolygon(px, py, polygon) {
+  if (!polygon || polygon.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const xi = polygon[i].x;
+    const yi = polygon[i].y;
+    const xj = polygon[j].x;
+    const yj = polygon[j].y;
+
+    const intersect = yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
 }
 

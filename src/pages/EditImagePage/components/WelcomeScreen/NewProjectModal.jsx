@@ -36,13 +36,14 @@ export function NewProjectModal({ isOpen, onClose, onCreate, initialPreset = nul
     }
   }, [initialPreset, isOpen]);
 
-  // Close on Escape or confirm on Enter
+  // Confirm on Enter; Escape is disabled to prevent accidental dismissal
   useEffect(() => {
     function handleKeyDown(e) {
       if (!isOpen) return;
       if (e.key === 'Escape') {
+        // Modal must not close on Escape
         e.preventDefault();
-        onClose();
+        e.stopPropagation();
       } else if (e.key === 'Enter') {
         const tag = document.activeElement?.tagName;
         if (tag === 'TEXTAREA') return;
@@ -52,7 +53,7 @@ export function NewProjectModal({ isOpen, onClose, onCreate, initialPreset = nul
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, width, height, unit, dpi, bgType, customColor, docName, onCreate]);
+  }, [isOpen, width, height, unit, dpi, bgType, customColor, docName, onCreate]);
 
   if (!isOpen) return null;
 
@@ -159,7 +160,7 @@ export function NewProjectModal({ isOpen, onClose, onCreate, initialPreset = nul
   };
 
   return (
-    <div className={styles.modalBackdrop} onClick={onClose} data-testid="new-project-modal-backdrop">
+    <div className={styles.modalBackdrop} data-testid="new-project-modal-backdrop">
       <div
         className={styles.modalCard}
         onClick={(e) => e.stopPropagation()}

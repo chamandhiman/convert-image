@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import logoImg from '@/assets/images/logo.png';
 import {
   Menu,
   ChevronDown,
@@ -37,6 +38,10 @@ import {
   Files,
   Save,
   Info,
+  Folder,
+  FolderMinus,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import { FILTER_ITEMS } from './EditorTopBar';
 import styles from './ApplicationMenuBar.module.css';
@@ -50,6 +55,7 @@ export function ApplicationMenuBar({
   onSaveProject,
   onSaveProjectAs,
   onExportPsd,
+  onOpenExportAs,
   onAddImageLayer,
   onDownload,
   onResetOriginal,
@@ -70,25 +76,34 @@ export function ApplicationMenuBar({
   onFitScreen,
   isPanActive = false,
   onTogglePan,
+  theme = 'light',
+  onToggleTheme,
   onToolSelect,
   // Layer callbacks
   onAddBlankLayer,
   onAddTextLayer,
   onAddShapeLayer,
   onDuplicateLayer,
+  onGroupSelected,
+  onUngroup,
   onDeleteLayer,
   onBringToFront,
   onMoveUp,
   onMoveDown,
   onSendToBack,
   onToggleClippingMask,
+  isCurrentLayerClipped = false,
   onAddLayerMask,
   onOpenBlendingOptions,
   onMergeLayers,
   // Selection callbacks
   activeSelection,
   onSelectAll,
+  onSelectAllLayers,
   onDeselect,
+  onDeselectLayers,
+  selectedLayerIds = [],
+  selectedLayerId = null,
   onInvertSelection,
   onDeleteSelectedPixels,
   onConvertSelectionToMask,
@@ -100,6 +115,7 @@ export function ApplicationMenuBar({
   showGuides = true,
   onToggleGuides,
   // Rotation / Transform callbacks
+  onFreeTransform,
   onRotate90CW,
   onRotate90CCW,
   onRotate180,
@@ -120,6 +136,7 @@ export function ApplicationMenuBar({
   onShowImageInfo,
   onDuplicateDocument,
   onFlattenImage,
+  onOpenShortcutsModal,
 }) {
   const [activeMenu, setActiveMenu] = useState(null);
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
@@ -160,10 +177,10 @@ export function ApplicationMenuBar({
 
   const handleToggleFullscreen = () => {
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
+      document.documentElement.requestFullscreen?.().catch(() => { });
       setIsFullscreen(true);
     } else {
-      document.exitFullscreen?.().catch(() => {});
+      document.exitFullscreen?.().catch(() => { });
       setIsFullscreen(false);
     }
   };
@@ -193,7 +210,7 @@ export function ApplicationMenuBar({
 
         {/* 2. WebToolOcean Image Convert Logo */}
         <Link to="/" className={styles.brandLogoWrap} title="Image Convert by WebToolOcean">
-          <img src="/logo.png" alt="Logo" className={styles.brandLogoImg} />
+          <img src={logoImg} alt="Image Convert Logo" className={styles.brandLogoImg} />
           <div className={styles.brandTextColumn}>
             <span className={styles.brandMainText}>Image Convert</span>
             <span className={styles.brandSubText}>Desktop Studio</span>
@@ -297,13 +314,14 @@ export function ApplicationMenuBar({
                   type="button"
                   className={styles.dropdownItem}
                   disabled={!hasImage}
-                  onClick={() => handleItemClick(onExportPsd || onSaveProjectAs)}
-                  data-testid="menu-file-export-psd"
+                  onClick={() => handleItemClick(onOpenExportAs)}
+                  data-testid="menu-file-export-as"
                 >
                   <div className={styles.itemLabelGroup}>
-                    <Files size={13} className={styles.itemIcon} />
-                    <span>Export as PSD</span>
+                    <Upload size={13} className={styles.itemIcon} />
+                    <span>Export As...</span>
                   </div>
+                  <span className={styles.shortcutBadge}>{isMac ? '⌥⇧⌘S' : 'Ctrl+Alt+Shift+S'}</span>
                 </button>
 
                 <button
@@ -342,6 +360,19 @@ export function ApplicationMenuBar({
                   <div className={styles.itemLabelGroup}>
                     <FileImage size={13} className={styles.itemIcon} />
                     <span>Export as WEBP</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(onExportPsd || onSaveProjectAs)}
+                  data-testid="menu-file-export-psd"
+                >
+                  <div className={styles.itemLabelGroup}>
+                    <Files size={13} className={styles.itemIcon} />
+                    <span>Export as PSD</span>
                   </div>
                 </button>
 
@@ -492,6 +523,20 @@ export function ApplicationMenuBar({
                   <span className={styles.shortcutBadge}>Ctrl+J</span>
                 </button>
 
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(onFreeTransform)}
+                  data-testid="menu-edit-free-transform"
+                >
+                  <div className={styles.itemLabelGroup}>
+                    <Maximize2 size={13} className={styles.itemIcon} />
+                    <span>Free Transform</span>
+                  </div>
+                  <span className={styles.shortcutBadge}>{isMac ? '⌘T' : 'Ctrl+T'}</span>
+                </button>
+
                 <div className={styles.dropdownDivider} />
 
                 <button
@@ -540,12 +585,33 @@ export function ApplicationMenuBar({
                 <button
                   type="button"
                   className={styles.dropdownItem}
-                  disabled={!hasImage || !activeSelection}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(onSelectAllLayers)}
+                  data-testid="menu-select-all-layers"
+                >
+                  <span>Select All Layers</span>
+                  <span className={styles.shortcutBadge}>Ctrl+Alt+A</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage || (!activeSelection && (!selectedLayerIds || selectedLayerIds.length === 0) && !selectedLayerId)}
                   onClick={() => handleItemClick(onDeselect)}
                   data-testid="menu-select-deselect"
                 >
                   <span>Deselect</span>
                   <span className={styles.shortcutBadge}>Ctrl+D</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage || ((!selectedLayerIds || selectedLayerIds.length === 0) && !selectedLayerId)}
+                  onClick={() => handleItemClick(onDeselectLayers)}
+                  data-testid="menu-select-deselect-layers"
+                >
+                  <span>Deselect Layers</span>
                 </button>
 
                 <button
@@ -1100,6 +1166,34 @@ export function ApplicationMenuBar({
                   type="button"
                   className={styles.dropdownItem}
                   disabled={!hasImage}
+                  onClick={() => handleItemClick(onGroupSelected)}
+                  data-testid="menu-layer-group"
+                >
+                  <div className={styles.itemLabelGroup}>
+                    <Folder size={13} className={styles.itemIcon} />
+                    <span>Group Layers</span>
+                  </div>
+                  <span className={styles.shortcutBadge}>Ctrl+G</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(onUngroup)}
+                  data-testid="menu-layer-ungroup"
+                >
+                  <div className={styles.itemLabelGroup}>
+                    <FolderMinus size={13} className={styles.itemIcon} />
+                    <span>Ungroup Layers</span>
+                  </div>
+                  <span className={styles.shortcutBadge}>Ctrl+Shift+G</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
                   onClick={() => handleItemClick(onDuplicateLayer)}
                   data-testid="menu-layer-duplicate"
                 >
@@ -1145,7 +1239,7 @@ export function ApplicationMenuBar({
                   data-testid="menu-layer-up"
                 >
                   <span>Move Up</span>
-                  <span className={styles.shortcutBadge}>Ctrl+]</span>
+                  <span className={styles.shortcutBadge}>&#123;</span>
                 </button>
 
                 <button
@@ -1156,7 +1250,7 @@ export function ApplicationMenuBar({
                   data-testid="menu-layer-down"
                 >
                   <span>Move Down</span>
-                  <span className={styles.shortcutBadge}>Ctrl+[</span>
+                  <span className={styles.shortcutBadge}>&#125;</span>
                 </button>
 
                 <button
@@ -1179,7 +1273,7 @@ export function ApplicationMenuBar({
                   onClick={() => handleItemClick(onToggleClippingMask)}
                   data-testid="menu-layer-clipping"
                 >
-                  <span>Create Clipping Mask</span>
+                  <span>{isCurrentLayerClipped ? 'Release Clipping Mask' : 'Create Clipping Mask'}</span>
                   <span className={styles.shortcutBadge}>Ctrl+Alt+G</span>
                 </button>
 
@@ -1326,26 +1420,10 @@ export function ApplicationMenuBar({
                   className={styles.dropdownItem}
                   onClick={() =>
                     handleItemClick(() => {
-                      alert(
-                        'Keyboard Shortcuts:\n' +
-                          'V: Move Tool\n' +
-                          'M: Marquee Selection\n' +
-                          'L: Lasso Tool\n' +
-                          'W: Magic Wand\n' +
-                          'C: Crop Tool\n' +
-                          'I: Eyedropper\n' +
-                          'J: Patch Tool\n' +
-                          'B: Brush Tool\n' +
-                          'E: Eraser Tool\n' +
-                          'U: Shape Tools\n' +
-                          'T: Text Tool\n' +
-                          'H: Hand / Pan Tool\n' +
-                          'Ctrl+0: Fit on Screen\n' +
-                          'Ctrl+1: 100% Zoom\n' +
-                          'Ctrl+Z / Ctrl+Y: Undo / Redo'
-                      );
+                      onOpenShortcutsModal?.();
                     })
                   }
+                  data-testid="menu-item-keyboard-shortcuts"
                 >
                   <div className={styles.itemLabelGroup}>
                     <HelpCircle size={13} className={styles.itemIcon} />
@@ -1410,9 +1488,8 @@ export function ApplicationMenuBar({
                 <button
                   key={preset}
                   type="button"
-                  className={`${styles.zoomMenuItem} ${
-                    Math.round(zoom * 100) === Math.round(preset * 100) ? styles.zoomMenuActive : ''
-                  }`}
+                  className={`${styles.zoomMenuItem} ${Math.round(zoom * 100) === Math.round(preset * 100) ? styles.zoomMenuActive : ''
+                    }`}
                   onClick={() => {
                     onZoomChange?.(preset);
                     setZoomMenuOpen(false);
@@ -1460,6 +1537,18 @@ export function ApplicationMenuBar({
           data-testid="top-hand-tool-btn"
         >
           <Hand size={15} />
+        </button>
+
+        {/* Light / Dark Theme Toggle */}
+        <button
+          type="button"
+          className={styles.iconBtn}
+          onClick={onToggleTheme}
+          title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          data-testid="theme-toggle-btn"
+        >
+          {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
         </button>
 
         <div className={styles.vSeparator} aria-hidden="true" style={{ margin: '0 4px' }} />
