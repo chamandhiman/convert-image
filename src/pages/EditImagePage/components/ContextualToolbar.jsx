@@ -51,7 +51,17 @@ import {
   Link2Off,
 } from 'lucide-react';
 import { BLEND_MODE_GROUPS } from '../utils/layerEffectsCompositor';
+import {
+  MarqueeRectIcon,
+  MarqueeEllipseIcon,
+  LassoIcon,
+  PolygonalLassoIcon,
+  MagneticLassoIcon,
+  MagicWandIcon,
+  ObjectSelectionIcon,
+} from './LeftToolPanel';
 import { SearchableFontSelect } from './SearchableFontSelect';
+import { InputLanguageSelect } from './InputLanguageSelect';
 import styles from './ContextualToolbar.module.css';
 
 const SHAPE_PALETTE_ITEMS = [
@@ -210,6 +220,24 @@ export function ContextualToolbar({
   onSelectionFeatherChange,
   selectionTolerance = 32,
   onSelectionToleranceChange,
+  selectionOpMode = 'replace',
+  onSelectionOpModeChange,
+  marqueeStyle = 'normal',
+  onMarqueeStyleChange,
+  marqueeFixedW = 100,
+  onMarqueeFixedWChange,
+  marqueeFixedH = 100,
+  onMarqueeFixedHChange,
+  wandContiguous = true,
+  onWandContiguousChange,
+  wandSampleAllLayers = true,
+  onWandSampleAllLayersChange,
+  magneticWidth = 12,
+  onMagneticWidthChange,
+  magneticContrast = 10,
+  onMagneticContrastChange,
+  magneticFrequency = 30,
+  onMagneticFrequencyChange,
   onDeselect,
   onInvertSelection,
   onSelectAll,
@@ -232,9 +260,11 @@ export function ContextualToolbar({
   // Patch Tool props
   patchMode = 'source',
   onPatchModeChange,
+  onOpenWarpText,
   patchFeather = 4,
   onPatchFeatherChange,
   hasPatchSelection = false,
+  patchStatusMsg = '',
   onApplyPatch,
   onCancelPatch,
   // Free Transform props
@@ -289,6 +319,8 @@ export function ContextualToolbar({
   },
   onUpdateTextSettings,
   onApplyTextPreset,
+  inputLanguage = 'en',
+  onInputLanguageChange,
   // Shapes props
   activeShapeType = 'rect',
   onSelectShapeType,
@@ -398,7 +430,9 @@ export function ContextualToolbar({
     'marquee-ellipse',
     'lasso',
     'polygonal-lasso',
+    'magnetic-lasso',
     'magic-wand',
+    'object-selection',
   ].includes(activeTool);
 
   const penPointsCount = penPath?.points?.length || 0;
@@ -426,7 +460,12 @@ export function ContextualToolbar({
   else if (activeTool === 'spot-healing') effectiveView = 'spot-healing';
   else if (activeTool === 'gradient') effectiveView = 'gradient';
   else if (isSelectionTool) effectiveView = 'selection';
-  else if (activeTool === 'text' || activeTool === 'text-vertical') effectiveView = 'text';
+  else if (
+    ['text', 'text-vertical', 'text-on-path', 'text-in-shape', 'text-mask-h', 'text-mask-v'].includes(
+      activeTool
+    )
+  )
+    effectiveView = 'text';
   else if (isMultiSelected) effectiveView = 'multi-layers';
   else if (isShapeLayer) effectiveView = 'shape';
   else if (isTextLayer) effectiveView = 'text';
@@ -1106,6 +1145,15 @@ export function ContextualToolbar({
               />
             </div>
 
+            {/* 2b. Input Language (English / Hindi / Punjabi / …) */}
+            <div title="Typing Input Language">
+              <InputLanguageSelect
+                value={inputLanguage}
+                onChange={onInputLanguageChange}
+                dataTestId="select-text-input-language"
+              />
+            </div>
+
             {/* 3. Font Size */}
             <div className={styles.premiumSelectWrap} title="Font Size (pixels)">
               <select
@@ -1340,6 +1388,43 @@ export function ContextualToolbar({
                 <ChevronDown size={11} className={styles.premiumSelectChevron} aria-hidden="true" />
               </div>
             </div>
+
+            <div className={styles.pillDivider} aria-hidden="true" />
+
+            {/* 8b. Orientation Toggle & Warp Text */}
+            <div className={styles.premiumBtnGroup} aria-label="Text Orientation and Warp">
+              <button
+                type="button"
+                className={`${styles.premiumToggleBtn} ${(currentText.textMode === 'vertical' || currentText.orientation === 'vertical') ? styles.premiumToggleBtnActive : ''}`}
+                onClick={() => {
+                  const nextVert = !(currentText.textMode === 'vertical' || currentText.orientation === 'vertical');
+                  handleTextUpdate({
+                    textMode: nextVert ? 'vertical' : 'horizontal',
+                    orientation: nextVert ? 'vertical' : 'horizontal',
+                  });
+                }}
+                title="Toggle Horizontal / Vertical Text"
+                data-testid="btn-text-orientation"
+              >
+                <span style={{ fontWeight: 700, fontSize: 11, lineHeight: 1 }}>
+                  {currentText.textMode === 'vertical' || currentText.orientation === 'vertical' ? '↕T' : '↔T'}
+                </span>
+              </button>
+              {selectedLayer && selectedLayer.id !== 'draft' && (
+                <button
+                  type="button"
+                  className={`${styles.premiumToggleBtn} ${selectedLayer.warp?.style && selectedLayer.warp.style !== 'none' ? styles.premiumToggleBtnActive : ''}`}
+                  onClick={() => onOpenWarpText?.(selectedLayer.id)}
+                  title="Warp Text"
+                  data-testid="btn-open-warp-text"
+                  style={{ width: 'auto', padding: '0 7px', fontSize: 11, fontWeight: 600 }}
+                >
+                  Warp
+                </button>
+              )}
+            </div>
+
+            <div className={styles.pillDivider} aria-hidden="true" />
 
             {/* 9. Commit & Cancel Actions (Photoshop Style) */}
             {(onCommitText || onCancelText) && (
@@ -1614,19 +1699,88 @@ export function ContextualToolbar({
         {effectiveView === 'selection' && (
           <>
             <div className={styles.toolBadge} data-testid="contextual-tool-badge">
-              {activeTool === 'marquee-rect' && <SquareDashed size={13} className={styles.toolBadgeIcon} />}
-              {activeTool === 'marquee-ellipse' && <CircleDashed size={13} className={styles.toolBadgeIcon} />}
-              {activeTool === 'lasso' && <Lasso size={13} className={styles.toolBadgeIcon} />}
-              {activeTool === 'polygonal-lasso' && <Spline size={13} className={styles.toolBadgeIcon} />}
-              {activeTool === 'magic-wand' && <Wand2 size={13} className={styles.toolBadgeIcon} />}
+              {activeTool === 'marquee-rect' && <MarqueeRectIcon size={13} className={styles.toolBadgeIcon} />}
+              {activeTool === 'marquee-ellipse' && <MarqueeEllipseIcon size={13} className={styles.toolBadgeIcon} />}
+              {activeTool === 'lasso' && <LassoIcon size={13} className={styles.toolBadgeIcon} />}
+              {activeTool === 'polygonal-lasso' && <PolygonalLassoIcon size={13} className={styles.toolBadgeIcon} />}
+              {activeTool === 'magnetic-lasso' && <MagneticLassoIcon size={13} className={styles.toolBadgeIcon} />}
+              {activeTool === 'magic-wand' && <MagicWandIcon size={13} className={styles.toolBadgeIcon} />}
+              {activeTool === 'object-selection' && <ObjectSelectionIcon size={13} className={styles.toolBadgeIcon} />}
               <span>
                 {activeTool === 'marquee-rect' && 'Rectangular Marquee'}
                 {activeTool === 'marquee-ellipse' && 'Elliptical Marquee'}
                 {activeTool === 'lasso' && 'Lasso'}
                 {activeTool === 'polygonal-lasso' && 'Polygonal Lasso'}
+                {activeTool === 'magnetic-lasso' && 'Magnetic Lasso'}
                 {activeTool === 'magic-wand' && 'Magic Wand'}
+                {activeTool === 'object-selection' && 'Object Selection'}
               </span>
             </div>
+
+            {/* Boolean Selection Mode: New / Add / Subtract / Intersect */}
+            <div className={styles.btnGroup} aria-label="Selection Mode">
+              {[
+                { id: 'replace', label: 'New', title: 'New Selection' },
+                { id: 'add', label: '+Add', title: 'Add to Selection (Shift)' },
+                { id: 'subtract', label: '-Sub', title: 'Subtract from Selection (Alt)' },
+                { id: 'intersect', label: '∩Int', title: 'Intersect with Selection (Shift+Alt)' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`${styles.iconBtn} ${selectionOpMode === m.id ? styles.iconBtnActive : ''}`}
+                  onClick={() => onSelectionOpModeChange?.(m.id)}
+                  title={m.title}
+                  data-testid={`btn-sel-mode-${m.id}`}
+                  style={{ width: 'auto', padding: '0 6px', fontSize: 11 }}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Marquee Style (Normal / Fixed Ratio / Fixed Size) */}
+            {(activeTool === 'marquee-rect' || activeTool === 'marquee-ellipse') && (
+              <>
+                <div className={styles.inputFieldGroup} title="Marquee Style">
+                  <span className={styles.inputLabel}>Style:</span>
+                  <select
+                    value={marqueeStyle}
+                    onChange={(e) => onMarqueeStyleChange?.(e.target.value)}
+                    className={styles.selectInsideGroup}
+                    data-testid="select-marquee-style"
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="fixed-ratio">Fixed Ratio</option>
+                    <option value="fixed-size">Fixed Size</option>
+                  </select>
+                </div>
+                {marqueeStyle !== 'normal' && (
+                  <div className={styles.inputFieldGroup}>
+                    <span className={styles.inputLabel}>W:</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="4000"
+                      value={marqueeFixedW}
+                      onChange={(e) => onMarqueeFixedWChange?.(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                      className={styles.textInput}
+                      style={{ width: '44px' }}
+                    />
+                    <span className={styles.inputLabel}>H:</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="4000"
+                      value={marqueeFixedH}
+                      onChange={(e) => onMarqueeFixedHChange?.(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                      className={styles.textInput}
+                      style={{ width: '44px' }}
+                    />
+                  </div>
+                )}
+              </>
+            )}
 
             {/* Feather input */}
             <div className={styles.inputFieldGroup} title="Feather boundary softening in pixels">
@@ -1645,24 +1799,90 @@ export function ContextualToolbar({
               <span className={styles.inputSuffix}>px</span>
             </div>
 
-            {/* Tolerance (Magic Wand only) */}
+            {/* Magnetic Lasso Options */}
+            {activeTool === 'magnetic-lasso' && (
+              <>
+                <div className={styles.inputFieldGroup} title="Edge search width (px)">
+                  <span className={styles.inputLabel}>Width:</span>
+                  <input
+                    type="number"
+                    min="2"
+                    max="40"
+                    value={magneticWidth}
+                    onChange={(e) => onMagneticWidthChange?.(Math.max(2, Math.min(40, parseInt(e.target.value, 10) || 12)))}
+                    className={styles.textInput}
+                    style={{ width: '36px' }}
+                    data-testid="input-magnetic-width"
+                  />
+                </div>
+                <div className={styles.inputFieldGroup} title="Edge contrast threshold">
+                  <span className={styles.inputLabel}>Contrast:</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={magneticContrast}
+                    onChange={(e) => onMagneticContrastChange?.(Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 10)))}
+                    className={styles.textInput}
+                    style={{ width: '36px' }}
+                    data-testid="input-magnetic-contrast"
+                  />
+                </div>
+                <div className={styles.inputFieldGroup} title="Fastening point frequency">
+                  <span className={styles.inputLabel}>Freq:</span>
+                  <input
+                    type="number"
+                    min="5"
+                    max="100"
+                    value={magneticFrequency}
+                    onChange={(e) => onMagneticFrequencyChange?.(Math.max(5, Math.min(100, parseInt(e.target.value, 10) || 30)))}
+                    className={styles.textInput}
+                    style={{ width: '36px' }}
+                    data-testid="input-magnetic-freq"
+                  />
+                </div>
+              </>
+            )}
+
+            {/* Magic Wand Options */}
             {activeTool === 'magic-wand' && (
-              <div className={styles.inputFieldGroup} title="Color tolerance (1 - 100)">
-                <span className={styles.inputLabel}>Tolerance:</span>
-                <input
-                  type="number"
-                  min="1"
-                  max="100"
-                  value={selectionTolerance}
-                  onChange={(e) =>
-                    onSelectionToleranceChange?.(
-                      Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 32))
-                    )
-                  }
-                  className={styles.textInput}
-                  style={{ width: '38px' }}
-                />
-              </div>
+              <>
+                <div className={styles.inputFieldGroup} title="Color tolerance (1 - 100)">
+                  <span className={styles.inputLabel}>Tolerance:</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    value={selectionTolerance}
+                    onChange={(e) =>
+                      onSelectionToleranceChange?.(
+                        Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 32))
+                      )
+                    }
+                    className={styles.textInput}
+                    style={{ width: '38px' }}
+                    data-testid="input-wand-tolerance"
+                  />
+                </div>
+                <label className={styles.inputFieldGroup} style={{ cursor: 'pointer', gap: 4 }}>
+                  <input
+                    type="checkbox"
+                    checked={wandContiguous}
+                    onChange={(e) => onWandContiguousChange?.(e.target.checked)}
+                    data-testid="checkbox-wand-contiguous"
+                  />
+                  <span className={styles.inputLabel}>Contiguous</span>
+                </label>
+                <label className={styles.inputFieldGroup} style={{ cursor: 'pointer', gap: 4 }}>
+                  <input
+                    type="checkbox"
+                    checked={wandSampleAllLayers}
+                    onChange={(e) => onWandSampleAllLayersChange?.(e.target.checked)}
+                    data-testid="checkbox-wand-sample-all"
+                  />
+                  <span className={styles.inputLabel}>Sample All Layers</span>
+                </label>
+              </>
             )}
 
             <div className={styles.vDivider} aria-hidden="true" />
@@ -1975,6 +2195,14 @@ export function ContextualToolbar({
               <X size={12} />
               <span>Cancel</span>
             </button>
+            {patchStatusMsg && (
+              <>
+                <div className={styles.vDivider} aria-hidden="true" />
+                <span className={styles.emptyNotice} data-testid="patch-status-msg">
+                  {patchStatusMsg}
+                </span>
+              </>
+            )}
           </>
         )}
 

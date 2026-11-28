@@ -14,32 +14,38 @@ import styles from './SearchableFontSelect.module.css';
 
 const FILTER_CATEGORIES = [
   'All',
-  'Sans Serif',
-  'Serif',
-  'Display',
-  'Handwriting',
-  'Monospace',
-  'Script',
-  'Hindi – Devanagari',
-  'Punjabi – Gurmukhi',
-  'Bengali',
-  'Gujarati',
-  'Tamil',
-  'Telugu',
-  'Kannada',
-  'Malayalam',
-  'Odia',
-  'Assamese',
-  'Arabic',
-  'Urdu',
-  'Chinese',
-  'Japanese',
-  'Korean',
-  'Thai',
-  'Russian and Cyrillic',
-  'Greek',
-  'Hebrew',
+  'Basic',
+  'Google Fonts',
+  'Hindi',
+  'Punjabi',
 ];
+
+const BASIC_FONT_NAMES = [
+  'Arial',
+  'Inter',
+  'Roboto',
+  'Open Sans',
+  'Lato',
+  'Montserrat',
+  'Poppins',
+  'Helvetica',
+  'Georgia',
+  'Times New Roman',
+  'Verdana',
+  'Courier New',
+];
+
+const WEB_SAFE_META = WEB_SAFE_FONTS.map((name) => ({
+  id: `Basic::${name}`,
+  name,
+  section: 'Basic Fonts',
+  category: 'Basic',
+  languages: ['English', 'Latin'],
+  aliases: ['basic', 'system', 'english', 'latin'],
+  script: 'Latin',
+  weights: ['400', '700'],
+  sampleText: 'The quick brown fox jumps over the lazy dog.',
+}));
 
 const FLYOUT_WIDTH = 320;
 const FLYOUT_MAX_HEIGHT = 430;
@@ -50,6 +56,7 @@ export function SearchableFontSelect({ value, onChange, dataTestId }) {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [activeIndex, setActiveIndex] = useState(0);
   const [hoveredFont, setHoveredFont] = useState(null);
+  const [fontLoadError, setFontLoadError] = useState(null);
   const [flyoutPos, setFlyoutPos] = useState({ top: 0, left: 0, maxHeight: FLYOUT_MAX_HEIGHT });
 
   const wrapperRef = useRef(null);
@@ -132,16 +139,46 @@ export function SearchableFontSelect({ value, onChange, dataTestId }) {
     }
   }, [isOpen]);
 
-  // Filtered fonts based on category and live search query (name, language, alias, script, category)
+  // Combined catalog (Web-safe Basic + Google Fonts) deduplicated by name
+  const allCatalogFonts = useMemo(() => {
+    const seen = new Set();
+    const combined = [];
+    for (const f of [...WEB_SAFE_META, ...GOOGLE_FONTS]) {
+      if (!seen.has(f.name)) {
+        seen.add(f.name);
+        combined.push(f);
+      }
+    }
+    return combined;
+  }, []);
+
+  // Filtered fonts based on the 5 categories and live search query
   const filteredFonts = useMemo(() => {
     const q = searchQuery.trim();
-    return GOOGLE_FONTS.filter((font) => {
-      const matchCat =
-        selectedCategory === 'All' ||
-        font.category.toLowerCase() === selectedCategory.toLowerCase();
+    return allCatalogFonts.filter((font) => {
+      let matchCat = true;
+      if (selectedCategory === 'Basic') {
+        matchCat = BASIC_FONT_NAMES.includes(font.name);
+      } else if (selectedCategory === 'Google Fonts') {
+        matchCat = !WEB_SAFE_FONTS.includes(font.name);
+      } else if (selectedCategory === 'Hindi') {
+        matchCat = font.category === 'Hindi – Devanagari';
+      } else if (selectedCategory === 'Punjabi') {
+        matchCat = font.category === 'Punjabi – Gurmukhi';
+      }
       return matchCat && matchesFontQuery(font, q);
     });
-  }, [searchQuery, selectedCategory]);
+  }, [allCatalogFonts, searchQuery, selectedCategory]);
+
+  // Preload visible Hindi / Punjabi / Basic fonts when opening or switching category
+  useEffect(() => {
+    if (!isOpen) return;
+    if (selectedCategory === 'Hindi' || selectedCategory === 'Punjabi' || selectedCategory === 'Basic') {
+      filteredFonts.slice(0, 12).forEach((f) => {
+        loadGoogleFont(f.name);
+      });
+    }
+  }, [isOpen, selectedCategory, filteredFonts]);
 
   // Group filtered fonts into sections -> categories with preserved order
   const groupedSections = useMemo(() => {
@@ -154,6 +191,12 @@ export function SearchableFontSelect({ value, onChange, dataTestId }) {
     }
 
     const sections = [];
+    if (byCategory.has('Basic')) {
+      sections.push({
+        section: 'Basic Fonts',
+        categories: [{ category: 'Basic', items: byCategory.get('Basic') }],
+      });
+    }
     for (const group of CATEGORY_GROUPS) {
       const categories = [];
       for (const cat of group.categories) {
@@ -206,8 +249,12 @@ export function SearchableFontSelect({ value, onChange, dataTestId }) {
   }, [isOpen, activeIndex, flatItems]);
 
   const handleSelectFont = useCallback(
-    (fontName) => {
-      loadGoogleFont(fontName);
+    async (fontName) => {
+      setFontLoadError(null);
+      const ok = await loadGoogleFont(fontName);
+      if (!ok && !WEB_SAFE_FONTS.includes(fontName)) {
+        setFontLoadError(`Could not load "${fontName}". Using fallback font.`);
+      }
       onChange?.(fontName);
       setIsOpen(false);
     },
@@ -311,13 +358,14 @@ export function SearchableFontSelect({ value, onChange, dataTestId }) {
             </div>
 
             {/* Category Filter Pills */}
-            <div className={styles.categoryTabs} role="tablist" aria-label="Font Categories">
+            <div className={styles.categoryTabs} role="tablist" aria-label="Font Categories" data-testid="font-category-tabs">
               {FILTER_CATEGORIES.map((cat) => (
                 <button
                   key={cat}
                   type="button"
                   role="tab"
                   aria-selected={selectedCategory === cat}
+                  data-testid={`font-cat-${cat.toLowerCase().replace(/\s+/g, '-')}`}
                   className={`${styles.catTab} ${selectedCategory === cat ? styles.catTabActive : ''}`}
                   onClick={() => setSelectedCategory(cat)}
                 >
@@ -325,6 +373,11 @@ export function SearchableFontSelect({ value, onChange, dataTestId }) {
                 </button>
               ))}
             </div>
+            {fontLoadError && (
+              <div role="alert" style={{ fontSize: 11, color: '#f87171', padding: '2px 4px' }}>
+                {fontLoadError}
+              </div>
+            )}
           </div>
 
           {/* Live Sample Preview Bar */}

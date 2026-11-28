@@ -110,11 +110,13 @@
   padding: 0;
   text-align: right;
   -moz-appearance: textfield;
+  appearance: textfield;
 }
 
 .textInput::-webkit-outer-spin-button,
 .textInput::-webkit-inner-spin-button {
   -webkit-appearance: none;
+  appearance: none;
   margin: 0;
 }
 
@@ -1061,6 +1063,26 @@
 
 :global([data-editor-theme='dark']) .gradientCheckbox {
   color: #E0E0E0;
+}
+
+@media (max-width: 768px) {
+  .contextualToolbarWrapper {
+    height: auto;
+    min-height: 36px;
+    padding: 3px 6px;
+  }
+
+  .contextualScrollArea {
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .contextualScrollArea::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 

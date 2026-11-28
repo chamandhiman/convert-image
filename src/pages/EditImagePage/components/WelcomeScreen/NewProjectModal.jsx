@@ -13,8 +13,8 @@ export const POPULAR_PRESETS = [];
 
 export function NewProjectModal({ isOpen, onClose, onCreate, initialPreset = null }) {
   const [docName, setDocName] = useState('Untitled-1');
-  const [width, setWidth] = useState(1080);
-  const [height, setHeight] = useState(1080);
+  const [width, setWidth] = useState(500);
+  const [height, setHeight] = useState(500);
   const [unit, setUnit] = useState('px'); // 'px' | 'in' | 'cm'
   const [dpi, setDpi] = useState(72); // 72 | 150 | 300
   const [lockAspect, setLockAspect] = useState(false);
@@ -91,8 +91,8 @@ export function NewProjectModal({ isOpen, onClose, onCreate, initialPreset = nul
 
   const handleUnitChange = (newUnit) => {
     if (newUnit === unit) return;
-    const curW = parseFloat(width) || 1080;
-    const curH = parseFloat(height) || 1080;
+    const curW = parseFloat(width) || 500;
+    const curH = parseFloat(height) || 500;
 
     // Convert current width/height to px first
     let pxW = curW;
@@ -123,8 +123,8 @@ export function NewProjectModal({ isOpen, onClose, onCreate, initialPreset = nul
     e.preventDefault();
 
     // Convert to final pixel values
-    const rawW = parseFloat(width) || 1080;
-    const rawH = parseFloat(height) || 1080;
+    const rawW = parseFloat(width) || 500;
+    const rawH = parseFloat(height) || 500;
 
     let finalW = rawW;
     let finalH = rawH;
@@ -172,14 +172,11 @@ export function NewProjectModal({ isOpen, onClose, onCreate, initialPreset = nul
         <div className={styles.modalHeader}>
           <div className={styles.modalHeaderLeft}>
             <div className={styles.modalHeaderIcon}>
-              <FilePlus size={18} />
+              <FilePlus size={15} />
             </div>
-            <div>
-              <h3 id="new-project-title" className={styles.modalTitle}>
-                New Project
-              </h3>
-              <p className={styles.modalSubtitle}>Create a custom canvas with your exact dimensions</p>
-            </div>
+            <h3 id="new-project-title" className={styles.modalTitle}>
+              New Project
+            </h3>
           </div>
           <button
             type="button"
@@ -188,7 +185,7 @@ export function NewProjectModal({ isOpen, onClose, onCreate, initialPreset = nul
             aria-label="Close"
             data-testid="new-project-close-btn"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
 
@@ -263,8 +260,6 @@ export function NewProjectModal({ isOpen, onClose, onCreate, initialPreset = nul
                 </div>
               </div>
 
-              <div style={{ width: '4px' }} />
-
               {/* Unit Selector */}
               <div className={styles.unitSelectWrap}>
                 <span className={styles.dimSubLabel}>Unit</span>
@@ -284,20 +279,20 @@ export function NewProjectModal({ isOpen, onClose, onCreate, initialPreset = nul
 
           {/* Resolution / DPI */}
           <div className={styles.formSection}>
-            <label className={styles.sectionLabel}>Resolution (DPI)</label>
-            <div className={styles.resolutionRow}>
-              {[72, 150, 300].map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className={`${styles.dpiChip} ${dpi === r ? styles.dpiChipActive : ''}`}
-                  onClick={() => setDpi(r)}
-                  data-testid={`dpi-chip-${r}`}
-                >
-                  {r} DPI {r === 72 ? '(Screen/Web)' : r === 300 ? '(High Print)' : '(Medium)'}
-                </button>
-              ))}
-            </div>
+            <label className={styles.sectionLabel} htmlFor="canvas-dpi-select">
+              Resolution (DPI)
+            </label>
+            <select
+              id="canvas-dpi-select"
+              className={styles.dpiSelect}
+              value={dpi}
+              onChange={(e) => setDpi(Number(e.target.value))}
+              data-testid="select-canvas-dpi"
+            >
+              <option value={72}>72 DPI (Screen/Web)</option>
+              <option value={150}>150 DPI (Medium)</option>
+              <option value={300}>300 DPI (High Print)</option>
+            </select>
           </div>
 
           {/* Background Fill */}

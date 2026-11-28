@@ -5,6 +5,7 @@ import {
   Clock,
   ChevronRight,
   ChevronLeft,
+  X,
 } from 'lucide-react';
 import { LayersPanel } from './LayersPanel';
 import { PropertiesPanel } from './PropertiesPanel';
@@ -25,6 +26,7 @@ export function RightWorkspace({
   onSelectLayers,
   onSelectLayer,
   onUpdateLayer,
+  onOpenWarpText,
   activeMaskLayerId = null,
   onSelectMaskTarget,
   onAddBlankLayer,
@@ -106,19 +108,32 @@ export function RightWorkspace({
   onApplyCanvas,
   textSettings,
   onUpdateTextSettings,
+  inputLanguage = 'en',
+  onInputLanguageChange,
   brushSize,
   onBrushSizeChange,
   brushHardness,
   onBrushHardnessChange,
   brushOpacity,
   onBrushOpacityChange,
+  mobileOpenTab = null,
+  onCloseMobilePanel,
 }) {
   const [activeTab, setActiveTab] = useState('layers'); // 'properties' | 'layers' | 'history'
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [prevMobileTab, setPrevMobileTab] = useState(mobileOpenTab);
+
+  if (mobileOpenTab !== prevMobileTab) {
+    setPrevMobileTab(mobileOpenTab);
+    if (mobileOpenTab) {
+      setActiveTab(mobileOpenTab);
+      setIsCollapsed(false);
+    }
+  }
 
   return (
     <aside
-      className={`${styles.rightWorkspace} ${isCollapsed ? styles.rightWorkspaceCollapsed : ''}`}
+      className={`${styles.rightWorkspace} ${isCollapsed ? styles.rightWorkspaceCollapsed : ''} ${mobileOpenTab ? styles.rightWorkspaceMobileOpen : ''}`}
       aria-label="Right Docked Panels"
       data-testid="right-workspace"
     >
@@ -171,7 +186,7 @@ export function RightWorkspace({
             {history.length > 0 && <span className={styles.tabBadge}>{history.length}</span>}
           </button>
 
-          {/* Collapse Panel Button */}
+          {/* Collapse Panel Button (Desktop) */}
           <button
             type="button"
             className={styles.collapseToggleBtn}
@@ -182,6 +197,20 @@ export function RightWorkspace({
           >
             <ChevronRight size={14} />
           </button>
+
+          {/* Close Panel Sheet Button (Mobile) */}
+          {onCloseMobilePanel && (
+            <button
+              type="button"
+              className={styles.mobileCloseBtn}
+              onClick={onCloseMobilePanel}
+              title="Close Panel"
+              aria-label="Close Panel"
+              data-testid="btn-close-mobile-panel"
+            >
+              <X size={15} />
+            </button>
+          )}
         </div>
       ) : (
         /* Collapsed Tab Strip */
@@ -250,6 +279,7 @@ export function RightWorkspace({
                 selectedLayer={selectedLayer}
                 selectedLayerId={selectedLayerId}
                 onUpdateLayer={onUpdateLayer}
+                onOpenWarpText={onOpenWarpText}
                 onDeleteLayer={onDeleteLayer}
                 onDuplicateLayer={onDuplicateLayer}
                 currentWidth={currentWidth}
@@ -290,6 +320,8 @@ export function RightWorkspace({
                 onApplyCanvas={onApplyCanvas}
                 textSettings={textSettings}
                 onUpdateTextSettings={onUpdateTextSettings}
+                inputLanguage={inputLanguage}
+                onInputLanguageChange={onInputLanguageChange}
                 brushSize={brushSize}
                 onBrushSizeChange={onBrushSizeChange}
                 brushHardness={brushHardness}

@@ -334,3 +334,16 @@
   }
 }
 
+@media (max-width: 768px) {
+  .modal {
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+    max-height: 90dvh !important;
+    overflow-y: auto;
+  }
+
+  .body {
+    flex-direction: column !important;
+  }
+}
+

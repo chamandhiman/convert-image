@@ -13,8 +13,13 @@
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 /* Modal Card */
@@ -37,6 +42,7 @@
     opacity: 0;
     transform: scale(0.97) translateY(6px);
   }
+
   to {
     opacity: 1;
     transform: scale(1) translateY(0);
@@ -48,21 +54,22 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.85rem 1.25rem;
+  padding: 0.65rem 1rem;
   border-bottom: 1px solid #303030;
   background: #383838;
+  flex-shrink: 0;
 }
 
 .modalHeaderLeft {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.5rem;
 }
 
 .modalHeaderIcon {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
   background: #444444;
   border: 1px solid #303030;
   color: #E0E0E0;
@@ -74,23 +81,17 @@
 }
 
 .modalTitle {
-  font-size: 0.96875rem;
+  font-size: 0.92rem;
   font-weight: 700;
   color: #E0E0E0;
   margin: 0;
-  line-height: 1.25;
-}
-
-.modalSubtitle {
-  font-size: 0.75rem;
-  color: #A0A0A0;
-  margin: 0;
+  line-height: 1.2;
 }
 
 .closeBtn {
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
   border: 1px solid #303030;
   background: #383838;
   color: #C0C0C0;
@@ -99,6 +100,7 @@
   justify-content: center;
   cursor: pointer;
   transition: all 0.15s ease;
+  flex-shrink: 0;
 }
 
 .closeBtn:hover {
@@ -109,22 +111,22 @@
 
 /* Body */
 .modalBody {
-  padding: 1rem 1.25rem;
+  padding: 0.8rem 1rem;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.65rem;
   background: #444444;
 }
 
 .formSection {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.28rem;
 }
 
 .sectionLabel {
-  font-size: 0.71875rem;
+  font-size: 0.6875rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -134,10 +136,10 @@
 /* Document Name Input */
 .nameInput {
   width: 100%;
-  padding: 0.45rem 0.75rem;
+  padding: 0.38rem 0.65rem;
   border: 1px solid #303030;
   border-radius: 7px;
-  font-size: 0.84375rem;
+  font-size: 0.8125rem;
   font-weight: 500;
   color: #E0E0E0;
   outline: none;
@@ -154,7 +156,7 @@
 /* Dimensions & Units Grid */
 .dimensionsGrid {
   display: grid;
-  grid-template-columns: 1fr auto 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(110px, auto);
   align-items: flex-end;
   gap: 0.45rem;
 }
@@ -162,7 +164,8 @@
 .dimGroup {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.2rem;
+  min-width: 0;
 }
 
 .dimSubLabel {
@@ -180,6 +183,7 @@
   padding: 0 0.45rem;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
   box-sizing: border-box;
+  min-width: 0;
 }
 
 .dimInputWrap:focus-within {
@@ -189,10 +193,11 @@
 
 .dimInput {
   width: 100%;
+  min-width: 0;
   border: none;
   outline: none;
-  padding: 0.45rem 0;
-  font-size: 0.84375rem;
+  padding: 0.38rem 0;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: #E0E0E0;
   background: transparent;
@@ -239,7 +244,8 @@
 }
 
 .unitSelect {
-  padding: 0.45rem 0.55rem;
+  width: 100%;
+  padding: 0.38rem 0.55rem;
   border: 1px solid #303030;
   border-radius: 7px;
   background: #383838;
@@ -252,63 +258,47 @@
   box-sizing: border-box;
 }
 
-.unitSelect:focus {
+.unitSelect:focus,
+.dpiSelect:focus {
   border-color: #555555;
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12);
 }
 
-/* Resolution / DPI Row */
-.resolutionRow {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.dpiChip {
-  flex: 1;
-  padding: 0.42rem 0.6rem;
-  border-radius: 7px;
+/* Resolution / DPI Dropdown */
+.dpiSelect {
+  width: 100%;
+  padding: 0.38rem 0.65rem;
   border: 1px solid #303030;
+  border-radius: 7px;
   background: #383838;
-  font-size: 0.78125rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  color: #C0C0C0;
+  color: #E0E0E0;
+  outline: none;
   cursor: pointer;
-  transition: all 0.15s ease;
-  text-align: center;
-}
-
-.dpiChip:hover {
-  border-color: #555555;
-  background: #505050;
-  color: #ffffff;
-}
-
-.dpiChipActive {
-  background: #555555;
-  border-color: #606060;
-  color: #ffffff;
-  box-shadow: none;
+  transition: border-color 0.15s ease;
+  box-sizing: border-box;
 }
 
 /* Background Options */
 .bgOptionsRow {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
 }
 
 .bgOptionCard {
   border: 1.5px solid #303030;
-  border-radius: 8px;
-  padding: 0.55rem 0.5rem;
+  border-radius: 7px;
+  padding: 0.42rem 0.45rem;
   background: #383838;
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
   cursor: pointer;
   transition: all 0.15s ease;
   text-align: left;
+  min-width: 0;
 }
 
 .bgOptionCard:hover {
@@ -378,14 +368,15 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.65rem;
-  padding: 0.85rem 1.25rem;
+  gap: 0.55rem;
+  padding: 0.65rem 1rem;
   border-top: 1px solid #303030;
   background: #383838;
+  flex-shrink: 0;
 }
 
 .cancelBtn {
-  padding: 0.45rem 0.95rem;
+  padding: 0.42rem 0.9rem;
   border-radius: 7px;
   border: 1px solid #303030;
   background: #383838;
@@ -403,7 +394,7 @@
 }
 
 .createBtn {
-  padding: 0.45rem 1.15rem;
+  padding: 0.42rem 1rem;
   border-radius: 7px;
   border: 1px solid #555555;
   background: #505050;
@@ -413,7 +404,7 @@
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
   box-shadow: none;
   transition: all 0.15s ease;
 }
@@ -422,4 +413,29 @@
   background: #5a5a5a;
   border-color: #666666;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+/* Mobile Compact Layout */
+@media (max-width: 540px) {
+  .modalBackdrop {
+    padding: 0.65rem;
+  }
+
+  .modalCard {
+    max-height: 92dvh;
+    border-radius: 12px;
+  }
+
+  .dimensionsGrid {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 0.4rem;
+  }
+
+  .unitSelectWrap {
+    grid-column: 1 / -1;
+  }
+
+  .bgOptionTitle {
+    font-size: 0.7rem;
+  }
 }

@@ -317,3 +317,45 @@
   height: 0;
   pointer-events: none;
 }
+
+/* ============================================================================
+   MOBILE TOOL RAIL (<= 768px) — Desktop unchanged
+   ============================================================================ */
+@media (max-width: 768px) {
+  .leftToolPanel {
+    width: 44px;
+    min-width: 44px;
+    max-width: 44px;
+    padding: 4px 0;
+  }
+
+  .toolsScrollContainer {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .toolsScrollContainer::-webkit-scrollbar {
+    display: none;
+  }
+
+  .toolBtn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .flyoutMenu {
+    position: fixed;
+    left: 48px !important;
+    top: auto !important;
+    max-width: calc(100vw - 60px);
+    z-index: 2600;
+  }
+
+  .flyoutItem {
+    min-height: 38px;
+  }
+}

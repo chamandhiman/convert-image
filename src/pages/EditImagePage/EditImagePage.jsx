@@ -42,6 +42,16 @@ import {
 } from './utils/psdImporter';
 import { calculateTextDimensions, computeTextWrapLines } from './utils/textLayout';
 import {
+  computeVerticalTextLayout,
+  computePathTextLayout,
+  computeShapeTextLayout,
+  computeWarpedTextLayout,
+  getShapeDocPoints,
+  buildCanvasFont,
+} from './utils/typographyEngine';
+import { VectorTextRenderer } from './components/VectorTextRenderer';
+import { WarpTextModal } from './components/WarpTextModal';
+import {
   parseHexColor,
   stampBrushDab,
   drawBrushSegment,
@@ -51,6 +61,14 @@ import {
   applyColorReplacementDab,
 } from './utils/paintEngine';
 import { loadGoogleFont, loadAllProjectFonts } from './utils/googleFonts';
+import {
+  getDefaultFontForLanguage,
+  isFontCompatibleWithLanguage,
+  isRtlLanguage,
+  hasRtlCharacters,
+} from './utils/transliterationEngine';
+import { useTransliterationInput } from './hooks/useTransliterationInput';
+import { TransliterationPopup } from './components/TransliterationPopup';
 import { BlendingOptionsModal } from './components/BlendingOptionsModal';
 import { GradientEditorWindow } from './components/GradientEditorWindow';
 import {
@@ -70,6 +88,10 @@ import {
   deletePixelsInsideSelection,
   extractPixelsFromSelection,
   magicWandSelect,
+  combineSelections,
+  computeEdgeGradientMap,
+  snapToNearestEdge,
+  objectSelectInRect,
 } from './utils/selectionUtils';
 import { applyPatchBlend } from './utils/patchUtils';
 import {
@@ -139,10 +161,21 @@ export const CROP_PRESETS = [
 ];
 
 // High-fidelity Photoshop-style SVG Pen & Vector Selection Tool Cursors
+const TYPE_FAMILY_TOOLS = [
+  'text',
+  'text-vertical',
+  'text-on-path',
+  'text-in-shape',
+  'text-mask-h',
+  'text-mask-v',
+];
+
 export const PEN_CURSORS = {
   pen: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg%3E%3Cpath d='M1 1 L3 7.5 C3.5 10 5.5 12 8 13 L12.5 13.5 L13.5 12.5 L13 8 C12 5.5 10 3.5 7.5 3 Z' fill='%23ffffff' stroke='%23000000' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M8 13 L13.5 18.5 L17.5 14.5 L12 9 Z' fill='%23000000' stroke='%23000000' stroke-width='1' stroke-linejoin='round'/%3E%3Cline x1='1.5' y1='1.5' x2='7' y2='7' stroke='%23000000' stroke-width='1.5'/%3E%3Ccircle cx='7' cy='7' r='1.2' fill='%23000000'/%3E%3C/g%3E%3C/svg%3E") 1 1, crosshair`,
 
   add: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg%3E%3Cpath d='M1 1 L3 7.5 C3.5 10 5.5 12 8 13 L12.5 13.5 L13.5 12.5 L13 8 C12 5.5 10 3.5 7.5 3 Z' fill='%23ffffff' stroke='%23000000' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M8 13 L13.5 18.5 L17.5 14.5 L12 9 Z' fill='%23000000' stroke='%23000000' stroke-width='1' stroke-linejoin='round'/%3E%3Cline x1='1.5' y1='1.5' x2='7' y2='7' stroke='%23000000' stroke-width='1.5'/%3E%3Ccircle cx='7' cy='7' r='1.2' fill='%23000000'/%3E%3Cpath d='M21 4 V14 M16 9 H26' stroke='%23ffffff' stroke-width='4' stroke-linecap='square'/%3E%3Cpath d='M21 4 V14 M16 9 H26' stroke='%23000000' stroke-width='2' stroke-linecap='square'/%3E%3C/g%3E%3C/svg%3E") 1 1, crosshair`,
+
+  'move-anchor': `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg%3E%3Cpath d='M1 1 L3 7.5 C3.5 10 5.5 12 8 13 L12.5 13.5 L13.5 12.5 L13 8 C12 5.5 10 3.5 7.5 3 Z' fill='%23ffffff' stroke='%23000000' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M8 13 L13.5 18.5 L17.5 14.5 L12 9 Z' fill='%23000000' stroke='%23000000' stroke-width='1' stroke-linejoin='round'/%3E%3Cline x1='1.5' y1='1.5' x2='7' y2='7' stroke='%23000000' stroke-width='1.5'/%3E%3Ccircle cx='7' cy='7' r='1.2' fill='%23000000'/%3E%3Cpath d='M21 4 V14 M16 9 H26 M19 6.5 L21 4 L23 6.5 M19 11.5 L21 14 L23 11.5 M18.5 7 L16 9 L18.5 11 M23.5 7 L26 9 L23.5 11' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M21 4 V14 M16 9 H26 M19 6.5 L21 4 L23 6.5 M19 11.5 L21 14 L23 11.5 M18.5 7 L16 9 L18.5 11 M23.5 7 L26 9 L23.5 11' fill='none' stroke='%23000000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E") 1 1, move`,
 
   delete: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg%3E%3Cpath d='M1 1 L3 7.5 C3.5 10 5.5 12 8 13 L12.5 13.5 L13.5 12.5 L13 8 C12 5.5 10 3.5 7.5 3 Z' fill='%23ffffff' stroke='%23000000' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M8 13 L13.5 18.5 L17.5 14.5 L12 9 Z' fill='%23000000' stroke='%23000000' stroke-width='1' stroke-linejoin='round'/%3E%3Cline x1='1.5' y1='1.5' x2='7' y2='7' stroke='%23000000' stroke-width='1.5'/%3E%3Ccircle cx='7' cy='7' r='1.2' fill='%23000000'/%3E%3Cpath d='M16 9 H26' stroke='%23ffffff' stroke-width='4' stroke-linecap='square'/%3E%3Cpath d='M16 9 H26' stroke='%23000000' stroke-width='2' stroke-linecap='square'/%3E%3C/g%3E%3C/svg%3E") 1 1, crosshair`,
 
@@ -562,7 +595,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       return PEN_CURSORS['convert-point'];
     }
     if (activeTool === 'add-anchor-point') {
-      return PEN_CURSORS.add;
+      return penHoverMode === 'move-anchor' ? PEN_CURSORS['move-anchor'] : PEN_CURSORS.add;
     }
     if (activeTool === 'delete-anchor-point') {
       return PEN_CURSORS.delete;
@@ -577,7 +610,13 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   const backgroundColorRef = useRef(backgroundColor);
   backgroundColorRef.current = backgroundColor;
   const [isPanActive, setIsPanActive] = useState(false);
+  const [warpModalLayerId, setWarpModalLayerId] = useState(null);
+  const warpPreviewBackupRef = useRef(null);
   const [isNavDrawerOpen, setIsNavDrawerOpen] = useState(false);
+  const [mobilePanelTab, setMobilePanelTab] = useState(null);
+  const activePointersRef = useRef(new Map());
+  const pinchStateRef = useRef(null);
+  const lastTapRef = useRef({ time: 0, x: 0, y: 0 });
   const [showRulers, setShowRulers] = useState(true);
 
   const handleResetColors = useCallback(() => {
@@ -659,7 +698,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     if (activeTransformMode && toolId !== 'move') {
       handleCommitTransform(true);
     }
-    if (toolId !== 'text' && toolId !== 'text-vertical') {
+    if (!TYPE_FAMILY_TOOLS.includes(toolId)) {
       commitOrDiscardDraftRef.current?.();
       finishEditingTextRef.current?.();
     }
@@ -709,6 +748,16 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     } else if (toolId === 'move') {
       setActiveTab('move');
       setSidePanelTab('properties');
+    } else {
+      setActiveTab(toolId);
+    }
+    if (toolId !== 'patch') {
+      patchDrawRef.current = null;
+      patchDragRef.current = null;
+      setPatchPreviewUrl(null);
+      setPatchStatusMsg('');
+    } else {
+      setPatchStatusMsg('Draw a freehand selection around the unwanted area');
     }
   };
 
@@ -758,6 +807,17 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   const [activeSelection, setActiveSelection] = useState(null);
   const [selectionFeather, setSelectionFeather] = useState(0);
   const [selectionTolerance, setSelectionTolerance] = useState(32);
+  const [selectionOpMode, setSelectionOpMode] = useState('replace'); // replace | add | subtract | intersect
+  const [marqueeStyle, setMarqueeStyle] = useState('normal'); // normal | fixed-ratio | fixed-size
+  const [marqueeFixedW, setMarqueeFixedW] = useState(100);
+  const [marqueeFixedH, setMarqueeFixedH] = useState(100);
+  const [wandContiguous, setWandContiguous] = useState(true);
+  const [wandSampleAllLayers, setWandSampleAllLayers] = useState(true);
+  const [magneticWidth, setMagneticWidth] = useState(12);
+  const [magneticContrast, setMagneticContrast] = useState(10);
+  const [magneticFrequency, setMagneticFrequency] = useState(30);
+  const [polyLassoPreview, setPolyLassoPreview] = useState(null);
+  const magneticEdgeMapRef = useRef(null);
   const selectionDrawRef = useRef(null);
   const selectionMoveRef = useRef(null);
   const [showImageInfoModal, setShowImageInfoModal] = useState(false);
@@ -855,6 +915,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   const handleGroupSelectedLayersRef = useRef(null);
   const handleUngroupSelectedRef = useRef(null);
   const [textSettings, setTextSettings] = useState({ ...DEFAULT_TEXT_STYLE });
+  const [inputLanguage, setInputLanguage] = useState('en');
   const [rotatingLayerId, setRotatingLayerId] = useState(null);
   const [rotatingAngle, setRotatingAngle] = useState(null);
 
@@ -959,6 +1020,11 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   const [spotHealSpacing, setSpotHealSpacing] = useState(25);
   const [spotHealPreview, setSpotHealPreview] = useState(null);
   const spotHealStrokeRef = useRef(null);
+  const [patchPreviewUrl, setPatchPreviewUrl] = useState(null);
+  const [patchStatusMsg, setPatchStatusMsg] = useState('');
+  const patchStateRef = useRef(patchState);
+  patchStateRef.current = patchState;
+  const patchRafRef = useRef(null);
 
   // Global UI state
   const [error, setError] = useState('');
@@ -1879,6 +1945,37 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       shadowOffsetY: draft.shadowOffsetY,
       letterSpacing: draft.letterSpacing,
       lineHeight: draft.lineHeight,
+      textMode: draft.textMode || 'horizontal',
+      orientation: draft.orientation || 'horizontal',
+      isTypeMask: Boolean(draft.isTypeMask),
+      autoHeight: draft.autoHeight !== undefined ? draft.autoHeight : true,
+      verticalDirection: draft.verticalDirection || 'rtl',
+      pathLayerId: draft.pathLayerId || null,
+      pathPoints: draft.pathPoints || null,
+      pathClosed: draft.pathClosed !== undefined ? draft.pathClosed : true,
+      pathStartOffset: draft.pathStartOffset ?? 0,
+      pathEndOffset: draft.pathEndOffset ?? 100,
+      pathBaselineShift: draft.pathBaselineShift ?? 0,
+      reverseDirection: Boolean(draft.reverseDirection),
+      flipSide: Boolean(draft.flipSide),
+      shapeLayerId: draft.shapeLayerId || null,
+      shapePoints: draft.shapePoints || null,
+      shapePadding: draft.shapePadding ?? 14,
+      warp: draft.warp || { style: 'none', orientation: 'horizontal', bend: 50, hDistortion: 0, vDistortion: 0 },
+      kerning: draft.kerning ?? 0,
+      tracking: draft.tracking ?? draft.letterSpacing ?? 0,
+      horizontalScale: draft.horizontalScale ?? 100,
+      verticalScale: draft.verticalScale ?? 100,
+      baselineShift: draft.baselineShift ?? 0,
+      indent: draft.indent ?? 0,
+      paragraphSpacing: draft.paragraphSpacing ?? 0,
+      allCaps: Boolean(draft.allCaps),
+      smallCaps: Boolean(draft.smallCaps),
+      superscript: Boolean(draft.superscript),
+      subscript: Boolean(draft.subscript),
+      strikethrough: Boolean(draft.strikethrough),
+      skewX: draft.skewX ?? 0,
+      skewY: draft.skewY ?? 0,
       locked: false,
       hidden: false,
       opacity: draft.opacity,
@@ -1893,6 +1990,16 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     setSelectedLayerIds([newId]);
     selectedLayerIdRef.current = newId;
     selectedLayerIdsRef.current = [newId];
+    if (newTextLayer.isTypeMask) {
+      setActiveSelection({
+        type: 'rect',
+        x: newTextLayer.x,
+        y: newTextLayer.y,
+        width: newTextLayer.width,
+        height: newTextLayer.height,
+        feather: 0,
+      });
+    }
     setTextSettings({ ...DEFAULT_TEXT_STYLE });
     pushHistory(null, nextLayers, draft.isParagraph ? 'Create Paragraph Text' : 'Create Text Layer');
     return newId;
@@ -1907,6 +2014,22 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   const handleUpdateDraftText = useCallback((val) => {
     setActiveTextDraft((prev) => {
       if (!prev) return null;
+      if (prev.textMode === 'vertical') {
+        const vDims = computeVerticalTextLayout(val || 'M', prev);
+        const updated = {
+          ...prev,
+          text: val,
+          width: vDims.width,
+          height: prev.autoHeight !== false && !prev.isParagraph ? vDims.height : prev.height,
+        };
+        activeTextDraftRef.current = updated;
+        return updated;
+      }
+      if (prev.textMode === 'path' || prev.textMode === 'shape') {
+        const updated = { ...prev, text: val };
+        activeTextDraftRef.current = updated;
+        return updated;
+      }
       const textDims = calculateTextDimensions(val || 'M', {
         fontSize: prev.fontSize,
         fontFamily: prev.fontFamily,
@@ -1939,6 +2062,49 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       return next;
     });
   }, []);
+
+  const handleOpenWarpModal = useCallback((layerId) => {
+    const targetId = layerId || selectedLayerIdRef.current || selectedLayerId;
+    if (!targetId) return;
+    const layer = (layersRef.current || []).find((l) => l.id === targetId);
+    if (!layer || layer.type !== 'text') return;
+    warpPreviewBackupRef.current = layer.warp ? { ...layer.warp } : { style: 'none', orientation: 'horizontal', bend: 50, hDistortion: 0, vDistortion: 0 };
+    setWarpModalLayerId(targetId);
+  }, [selectedLayerId]);
+
+  const handlePreviewWarp = useCallback((warpConfig) => {
+    if (!warpModalLayerId) return;
+    setLayers((prev) => {
+      const next = (prev || []).map((l) => (l.id === warpModalLayerId ? { ...l, warp: warpConfig } : l));
+      layersRef.current = next;
+      return next;
+    });
+  }, [warpModalLayerId]);
+
+  const handleApplyWarp = useCallback((warpConfig) => {
+    if (!warpModalLayerId) return;
+    const nextLayers = (layersRef.current || []).map((l) =>
+      l.id === warpModalLayerId ? { ...l, warp: warpConfig } : l
+    );
+    layersRef.current = nextLayers;
+    setLayers(nextLayers);
+    pushHistory(null, nextLayers, 'Warp Text');
+    warpPreviewBackupRef.current = null;
+    setWarpModalLayerId(null);
+  }, [warpModalLayerId, pushHistory]);
+
+  const handleCancelWarp = useCallback(() => {
+    if (warpModalLayerId && warpPreviewBackupRef.current) {
+      const prevWarp = warpPreviewBackupRef.current;
+      const nextLayers = (layersRef.current || []).map((l) =>
+        l.id === warpModalLayerId ? { ...l, warp: prevWarp } : l
+      );
+      layersRef.current = nextLayers;
+      setLayers(nextLayers);
+    }
+    warpPreviewBackupRef.current = null;
+    setWarpModalLayerId(null);
+  }, [warpModalLayerId]);
 
   const handleUpdateLayer = useCallback(
     (id, updates, commitHistory = false) => {
@@ -1994,23 +2160,32 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       if (targetLayer && targetLayer.type === 'text') {
         const merged = { ...targetLayer, ...updates };
         const textToMeasure = (merged.text !== undefined ? merged.text : targetLayer.text) || '';
-        const maxCanvasWidth = Math.max(100, (currentWidth || 1000) - (merged.x || 0) - 20);
-        const textDims = calculateTextDimensions(textToMeasure || 'M', {
-          fontSize: merged.fontSize,
-          fontFamily: merged.fontFamily,
-          fontWeight: merged.fontWeight,
-          fontStyle: merged.fontStyle,
-          letterSpacing: merged.letterSpacing,
-          lineHeight: merged.lineHeight,
-          width: merged.width,
-          autoWidth: merged.autoWidth,
-          maxCanvasWidth,
-        });
+        const mode = merged.textMode || (merged.orientation === 'vertical' ? 'vertical' : 'horizontal');
+        if (mode === 'vertical') {
+          const vDims = computeVerticalTextLayout(textToMeasure || 'M', merged);
+          finalUpdates.width = updates.width !== undefined ? updates.width : vDims.width;
+          if (merged.autoHeight !== false && !merged.isParagraph && updates.height === undefined) {
+            finalUpdates.height = vDims.height;
+          }
+        } else if (mode !== 'path' && mode !== 'shape') {
+          const maxCanvasWidth = Math.max(100, (currentWidth || 1000) - (merged.x || 0) - 20);
+          const textDims = calculateTextDimensions(textToMeasure || 'M', {
+            fontSize: merged.fontSize,
+            fontFamily: merged.fontFamily,
+            fontWeight: merged.fontWeight,
+            fontStyle: merged.fontStyle,
+            letterSpacing: merged.letterSpacing,
+            lineHeight: merged.lineHeight,
+            width: merged.width,
+            autoWidth: merged.autoWidth,
+            maxCanvasWidth,
+          });
 
-        if (merged.autoWidth) {
-          finalUpdates.width = Math.max(textDims.width, 24);
+          if (merged.autoWidth) {
+            finalUpdates.width = Math.max(textDims.width, 24);
+          }
+          finalUpdates.height = updates.height !== undefined ? Math.max(textDims.height, updates.height) : textDims.height;
         }
-        finalUpdates.height = updates.height !== undefined ? Math.max(textDims.height, updates.height) : textDims.height;
       }
 
       setLayers((prev) => {
@@ -2029,6 +2204,54 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     },
     [pushHistory, currentWidth]
   );
+
+  const handleChangeInputLanguage = useCallback(
+    async (nextLang) => {
+      setInputLanguage(nextLang);
+      const recommendedFont = getDefaultFontForLanguage(nextLang);
+      if (!recommendedFont) return;
+      const activeTextLayer = (layersRef.current || []).find(
+        (l) => l.id === selectedLayerId && l.type === 'text'
+      );
+      const currentFont = activeTextLayer ? activeTextLayer.fontFamily : textSettings.fontFamily;
+      if (!isFontCompatibleWithLanguage(currentFont, nextLang)) {
+        await loadGoogleFont(recommendedFont);
+        if (activeTextLayer) {
+          handleUpdateLayer(activeTextLayer.id, { fontFamily: recommendedFont }, true);
+        } else {
+          setTextSettings((prev) => ({ ...prev, fontFamily: recommendedFont }));
+        }
+        if (activeTextDraftRef.current) {
+          setActiveTextDraft((prev) => (prev ? { ...prev, fontFamily: recommendedFont } : prev));
+          activeTextDraftRef.current = {
+            ...activeTextDraftRef.current,
+            fontFamily: recommendedFont,
+          };
+        }
+      }
+    },
+    [selectedLayerId, textSettings.fontFamily, handleUpdateLayer]
+  );
+
+  const activeInlineTextCommit = useCallback(
+    (nextText) => {
+      if (editingTextLayerId) {
+        handleUpdateLayer(editingTextLayerId, {
+          text: nextText,
+          name: nextText.trim() ? nextText.slice(0, 30) : 'Text Layer',
+        });
+      } else if (activeTextDraftRef.current) {
+        handleUpdateDraftText(nextText);
+      }
+    },
+    [editingTextLayerId, handleUpdateLayer, handleUpdateDraftText]
+  );
+
+  const inlineTranslit = useTransliterationInput({
+    inputLanguage,
+    inputRef: textEditorRef,
+    onCommitText: activeInlineTextCommit,
+  });
 
   const handleUpdateMultipleLayers = useCallback(
     (updatesMap, commitHistory = false) => {
@@ -3108,47 +3331,97 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     handleAddLayerMask(selectedLayerId, 'reveal-selection');
   }, [activeSelection, selectedLayerId, handleAddLayerMask]);
 
-  const handleMagicWandClick = useCallback(async (clickX, clickY) => {
-    if (!selectedLayerId) return;
-    const layer = layersRef.current.find((l) => l.id === selectedLayerId);
-    const dataUrl = layer?.dataUrl || (layer?.id === 'background' ? currentDataUrl : null);
-    if (!dataUrl) return;
-
-    const layerW = Math.round(layer.width || currentWidth || 800);
-    const layerH = Math.round(layer.height || currentHeight || 600);
-    const relX = clickX - (layer.x || 0);
-    const relY = clickY - (layer.y || 0);
-
-    if (relX < 0 || relY < 0 || relX >= layerW || relY >= layerH) return;
-
+  const buildCompositeSelectionCanvas = useCallback(async () => {
+    const w = Math.max(1, Math.round(currentWidth || 800));
+    const h = Math.max(1, Math.round(currentHeight || 600));
     const off = document.createElement('canvas');
-    off.width = layerW;
-    off.height = layerH;
+    off.width = w;
+    off.height = h;
     const ctx = off.getContext('2d');
-
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      ctx.drawImage(img, 0, 0, layerW, layerH);
-      const sel = magicWandSelect(ctx, relX, relY, selectionTolerance);
-      if (sel && sel.points && sel.points.length > 2) {
-        const canvasPoints = sel.points.map((p) => ({
-          x: p.x + (layer.x || 0),
-          y: p.y + (layer.y || 0),
-        }));
-        setActiveSelection({
-          type: 'polygon',
-          points: canvasPoints,
-          x: sel.x + (layer.x || 0),
-          y: sel.y + (layer.y || 0),
-          width: sel.width,
-          height: sel.height,
-          feather: selectionFeather,
+    const visLayers = (layersRef.current || []).filter((l) => !l.hidden);
+    for (const l of visLayers) {
+      const src = l.dataUrl || (l.id === 'background' ? currentDataUrl : null);
+      if (src) {
+        await new Promise((res) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            ctx.save();
+            ctx.globalAlpha = (l.opacity ?? 100) / 100;
+            ctx.drawImage(img, l.x || 0, l.y || 0, l.width || w, l.height || h);
+            ctx.restore();
+            res();
+          };
+          img.onerror = res;
+          img.src = src;
         });
       }
-    };
-    img.src = dataUrl;
-  }, [selectedLayerId, currentDataUrl, currentWidth, currentHeight, selectionTolerance, selectionFeather]);
+    }
+    return off;
+  }, [currentWidth, currentHeight, currentDataUrl]);
+
+  const handleMagicWandClick = useCallback(async (clickX, clickY, opMode = 'replace') => {
+    const w = Math.max(1, Math.round(currentWidth || 800));
+    const h = Math.max(1, Math.round(currentHeight || 600));
+    if (clickX < 0 || clickY < 0 || clickX >= w || clickY >= h) return;
+
+    let ctx;
+    let relX = clickX;
+    let relY = clickY;
+    let offX = 0;
+    let offY = 0;
+
+    if (wandSampleAllLayers) {
+      const comp = await buildCompositeSelectionCanvas();
+      ctx = comp.getContext('2d');
+    } else {
+      const layer = layersRef.current.find((l) => l.id === selectedLayerId) || layersRef.current[0];
+      const dataUrl = layer?.dataUrl || currentDataUrl;
+      if (!dataUrl) return;
+      const layerW = Math.round(layer?.width || w);
+      const layerH = Math.round(layer?.height || h);
+      offX = layer?.x || 0;
+      offY = layer?.y || 0;
+      relX = clickX - offX;
+      relY = clickY - offY;
+      if (relX < 0 || relY < 0 || relX >= layerW || relY >= layerH) return;
+      const off = document.createElement('canvas');
+      off.width = layerW;
+      off.height = layerH;
+      ctx = off.getContext('2d');
+      await new Promise((res) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          ctx.drawImage(img, 0, 0, layerW, layerH);
+          res();
+        };
+        img.onerror = res;
+        img.src = dataUrl;
+      });
+    }
+
+    const sel = magicWandSelect(ctx, relX, relY, {
+      tolerance: selectionTolerance,
+      contiguous: wandContiguous,
+    });
+    if (sel) {
+      const newSel = {
+        type: 'mask',
+        mask: sel.mask,
+        maskWidth: sel.maskWidth,
+        maskHeight: sel.maskHeight,
+        contourPath: sel.contourPath,
+        points: sel.points.map((p) => ({ x: p.x + offX, y: p.y + offY })),
+        x: sel.x + offX,
+        y: sel.y + offY,
+        width: sel.width,
+        height: sel.height,
+        feather: selectionFeather,
+      };
+      setActiveSelection((prev) => combineSelections(prev, newSel, opMode, w, h));
+    }
+  }, [selectedLayerId, currentDataUrl, currentWidth, currentHeight, selectionTolerance, selectionFeather, wandContiguous, wandSampleAllLayers, buildCompositeSelectionCanvas]);
 
   const penPathRef = useRef(null);
   penPathRef.current = penPath;
@@ -3311,6 +3584,19 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   }, [pushHistory]);
 
   const handleDeleteVectorNode = useCallback((nodeIdx) => {
+    const curPen = penPathRef.current;
+    if (curPen?.points?.length > 2 && !curPen.closed) {
+      const targetIdx = nodeIdx !== undefined && nodeIdx !== null ? nodeIdx : selectedVectorNodeIndexRef.current;
+      if (targetIdx !== null && targetIdx !== undefined && targetIdx >= 0 && targetIdx < curPen.points.length) {
+        const nextPts = curPen.points.filter((_, i) => i !== targetIdx);
+        const updated = { ...curPen, points: nextPts };
+        setPenPath(updated);
+        penPathRef.current = updated;
+        setSelectedVectorNodeIndex(Math.min(targetIdx, nextPts.length - 1));
+        return;
+      }
+    }
+
     const curLayer = selectedLayerRef.current;
     if (!curLayer || curLayer.type !== 'shape') return;
     const currentPoints = curLayer.points ? [...curLayer.points] : convertShapeLayerToVectorPoints(curLayer);
@@ -3326,6 +3612,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     setLayers(nextLayers);
     layersRef.current = nextLayers;
     setSelectedVectorNodeIndex(Math.min(targetIdx, nextPoints.length - 1));
+    setSelectedVectorNodeIndices((prev) => prev.filter((i) => i !== targetIdx).map((i) => (i > targetIdx ? i - 1 : i)));
     pushHistory(null, nextLayers, 'Delete Vector Node');
   }, [pushHistory]);
 
@@ -3449,29 +3736,42 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     setPenHoverMode('pen');
   }, []);
 
-  const handleApplyPatch = useCallback(async (overrideState = null) => {
-    const curPatch = overrideState || patchState;
-    if (!curPatch?.selection) return;
+  const resolvePatchTargetLayer = useCallback(() => {
+    const all = layersRef.current || [];
     const activeId = selectedLayerIdRef.current || selectedLayerId;
-    const layer = (layersRef.current || []).find((l) => l.id === activeId);
+    let layer = all.find((l) => l.id === activeId);
+    if (!layer && all.length === 1 && !all[0].locked && !all[0].hidden && (all[0].type === 'image' || all[0].type === 'blank')) {
+      layer = all[0];
+    }
     if (!layer) {
-      setError('Select an unlocked raster layer to apply Patch Tool.');
-      return;
+      return { error: 'Select an unlocked raster layer to use the Patch Tool.' };
     }
     if (layer.locked) {
-      setError('Selected layer is locked. Unlock it in the Layers panel to patch.');
-      return;
+      return { error: 'Selected layer is locked. Unlock it in the Layers panel to patch.' };
     }
     if (layer.hidden) {
-      setError('Selected layer is hidden. Show it in the Layers panel to patch.');
-      return;
+      return { error: 'Selected layer is hidden. Show it in the Layers panel to patch.' };
     }
     if (layer.type === 'text' || layer.type === 'shape' || layer.type === 'group') {
-      setError('Patch Tool requires a raster layer. Select or rasterize a layer first.');
-      return;
+      return { error: 'Patch Tool requires a raster layer. Text and vector layers are not modified.' };
     }
     const dataUrl = layer.dataUrl || (layer.id === 'background' ? currentDataUrl : null);
-    if (!dataUrl) return;
+    if (!dataUrl) {
+      return { error: 'Selected layer has no raster pixels to patch.' };
+    }
+    return { layer, dataUrl };
+  }, [selectedLayerId, currentDataUrl]);
+
+  const handleApplyPatch = useCallback(async (overrideState = null) => {
+    const curPatch = overrideState || patchStateRef.current || patchState;
+    if (!curPatch?.selection) return;
+    const resolved = resolvePatchTargetLayer();
+    if (resolved.error) {
+      setError(resolved.error);
+      setPatchStatusMsg(resolved.error);
+      return;
+    }
+    const { layer, dataUrl } = resolved;
 
     const lx = layer.x || 0;
     const ly = layer.y || 0;
@@ -3500,13 +3800,20 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     }
     setLayers(nextLayers);
     layersRef.current = nextLayers;
+    setPatchPreviewUrl(null);
     setPatchState({ selection: null, sourceOffset: { x: 0, y: 0 }, isDragging: false });
+    setPatchStatusMsg('Patch applied');
+    setError('');
     pushHistory(null, nextLayers, 'Patch Tool');
     markActiveDocDirty();
-  }, [patchState, selectedLayerId, currentDataUrl, patchMode, patchFeather, pushHistory, markActiveDocDirty]);
+  }, [patchState, resolvePatchTargetLayer, patchMode, patchFeather, pushHistory, markActiveDocDirty]);
 
   const handleCancelPatch = useCallback(() => {
+    patchDrawRef.current = null;
+    patchDragRef.current = null;
+    setPatchPreviewUrl(null);
     setPatchState({ selection: null, sourceOffset: { x: 0, y: 0 }, isDragging: false });
+    setPatchStatusMsg('Draw a freehand selection around the unwanted area');
   }, []);
 
   const handleMoveLayer = useCallback(
@@ -5353,6 +5660,36 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         return;
       }
 
+      // Polygonal & Magnetic Lasso: Backspace removes last point, Escape cancels
+      if (
+        (e.key === 'Backspace' || e.key === 'Delete') &&
+        selectionDrawRef.current?.active &&
+        (selectionDrawRef.current.type === 'polygonal-lasso' || selectionDrawRef.current.type === 'magnetic-lasso')
+      ) {
+        e.preventDefault();
+        const pts = selectionDrawRef.current.points;
+        if (pts.length > 1) {
+          pts.pop();
+          setPolyLassoPreview((p) => (p ? { ...p, points: [...pts] } : null));
+        } else {
+          selectionDrawRef.current = null;
+          setPolyLassoPreview(null);
+          magneticEdgeMapRef.current = null;
+        }
+        return;
+      }
+      if (
+        e.key === 'Escape' &&
+        selectionDrawRef.current?.active &&
+        (selectionDrawRef.current.type === 'polygonal-lasso' || selectionDrawRef.current.type === 'magnetic-lasso')
+      ) {
+        e.preventDefault();
+        selectionDrawRef.current = null;
+        setPolyLassoPreview(null);
+        magneticEdgeMapRef.current = null;
+        return;
+      }
+
       // Ctrl + 0: Fit canvas to screen
       if ((e.ctrlKey || e.metaKey) && (e.key === '0' || e.code === 'Digit0' || e.code === 'Numpad0')) {
         e.preventDefault();
@@ -6749,11 +7086,14 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     const clickY = Math.round((e.clientY - rect.top) / effZoom);
 
     // Selection tools
-    if (['marquee-rect', 'marquee-ellipse', 'single-row-marquee', 'single-column-marquee', 'lasso', 'polygonal-lasso'].includes(activeTool)) {
+    if (['marquee-rect', 'marquee-ellipse', 'single-row-marquee', 'single-column-marquee', 'lasso', 'polygonal-lasso', 'magnetic-lasso', 'object-selection'].includes(activeTool)) {
       e.stopPropagation();
 
-      // Check if clicking inside existing selection to move the selection boundary
+      const opMode = (e.shiftKey && e.altKey) ? 'intersect' : e.shiftKey ? 'add' : e.altKey ? 'subtract' : selectionOpMode;
+
+      // Check if clicking inside existing selection to move the selection boundary (Replace mode only)
       if (
+        opMode === 'replace' &&
         activeSelection &&
         activeSelection.width > 0 &&
         activeSelection.height > 0 &&
@@ -6761,7 +7101,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         clickX <= activeSelection.x + activeSelection.width &&
         clickY >= activeSelection.y &&
         clickY <= activeSelection.y + activeSelection.height &&
-        !['single-row-marquee', 'single-column-marquee', 'polygonal-lasso'].includes(activeTool)
+        !['single-row-marquee', 'single-column-marquee', 'polygonal-lasso', 'magnetic-lasso', 'object-selection'].includes(activeTool)
       ) {
         selectionMoveRef.current = {
           startX: clickX,
@@ -6797,31 +7137,61 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         return;
       }
 
-      if (activeTool === 'polygonal-lasso') {
+      if (activeTool === 'marquee-rect' && marqueeStyle === 'fixed-size') {
+        const rw = Math.max(1, marqueeFixedW || 100);
+        const rh = Math.max(1, marqueeFixedH || 100);
+        const newSel = { type: 'rect', x: clickX, y: clickY, width: rw, height: rh, feather: selectionFeather };
+        setActiveSelection((prev) => combineSelections(prev, newSel, opMode, currentWidth, currentHeight));
+        return;
+      }
+
+      if (activeTool === 'polygonal-lasso' || activeTool === 'magnetic-lasso') {
         const points = selectionDrawRef.current?.points ? [...selectionDrawRef.current.points] : [];
-        if (points.length >= 3) {
-          const first = points[0];
-          const dist = Math.hypot(clickX - first.x, clickY - first.y);
-          if (dist < 12) {
-            const minX = Math.min(...points.map((p) => p.x));
-            const minY = Math.min(...points.map((p) => p.y));
-            const maxX = Math.max(...points.map((p) => p.x));
-            const maxY = Math.max(...points.map((p) => p.y));
-            setActiveSelection({
-              type: 'polygon',
-              points,
-              x: minX,
-              y: minY,
-              width: maxX - minX,
-              height: maxY - minY,
-              feather: selectionFeather,
-            });
-            selectionDrawRef.current = null;
-            return;
-          }
+        if (activeTool === 'magnetic-lasso' && points.length === 0) {
+          // Initialize Sobel edge map from composite image
+          buildCompositeSelectionCanvas().then((comp) => {
+            const cCtx = comp.getContext('2d');
+            magneticEdgeMapRef.current = computeEdgeGradientMap(cCtx.getImageData(0, 0, comp.width, comp.height));
+          });
         }
-        points.push({ x: clickX, y: clickY });
-        selectionDrawRef.current = { type: 'polygonal-lasso', points, active: true };
+        const snapped = activeTool === 'magnetic-lasso' && magneticEdgeMapRef.current
+          ? snapToNearestEdge(magneticEdgeMapRef.current, clickX, clickY, magneticWidth, magneticContrast)
+          : { x: clickX, y: clickY };
+
+        const isClosingClick = points.length >= 3 && (
+          Math.hypot(snapped.x - points[0].x, snapped.y - points[0].y) < 12 || e.detail >= 2
+        );
+        if (isClosingClick) {
+          const minX = Math.min(...points.map((p) => p.x));
+          const minY = Math.min(...points.map((p) => p.y));
+          const maxX = Math.max(...points.map((p) => p.x));
+          const maxY = Math.max(...points.map((p) => p.y));
+          const newSel = {
+            type: 'polygon',
+            points,
+            x: minX,
+            y: minY,
+            width: Math.max(1, maxX - minX),
+            height: Math.max(1, maxY - minY),
+            feather: selectionFeather,
+          };
+          const prevSel = selectionDrawRef.current?.prevSelection || activeSelection;
+          const prevMode = selectionDrawRef.current?.opMode || opMode;
+          setActiveSelection(combineSelections(prevSel, newSel, prevMode, currentWidth, currentHeight));
+          selectionDrawRef.current = null;
+          setPolyLassoPreview(null);
+          magneticEdgeMapRef.current = null;
+          return;
+        }
+        points.push({ x: snapped.x, y: snapped.y });
+        selectionDrawRef.current = {
+          type: activeTool,
+          points,
+          prevSelection: selectionDrawRef.current?.prevSelection ?? activeSelection,
+          opMode: selectionDrawRef.current?.opMode ?? opMode,
+          active: true,
+        };
+        setPolyLassoPreview({ points, cursorX: snapped.x, cursorY: snapped.y });
         return;
       }
 
@@ -6832,6 +7202,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         currentX: clickX,
         currentY: clickY,
         points: [{ x: clickX, y: clickY }],
+        prevSelection: activeSelection,
+        opMode,
         active: true,
       };
       return;
@@ -6839,12 +7211,13 @@ export function EditImagePage({ embedded, embeddedOnly }) {
 
     if (activeTool === 'magic-wand') {
       e.stopPropagation();
-      handleMagicWandClick(clickX, clickY);
+      const opMode = (e.shiftKey && e.altKey) ? 'intersect' : e.shiftKey ? 'add' : e.altKey ? 'subtract' : selectionOpMode;
+      handleMagicWandClick(clickX, clickY, opMode);
       return;
     }
 
-    // Pen tool
-    if (activeTool === 'pen') {
+    // Pen tool & vector path editing
+    if (PEN_FAMILY_TOOLS.includes(activeTool)) {
       e.stopPropagation();
 
       const curPen = penPathRef.current || penPath;
@@ -6943,7 +7316,10 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         // Check if clicking near anchor point
         const nodeIdx = shapePoints.findIndex((pt) => Math.hypot(localX - pt.x, localY - pt.y) < 14);
         if (nodeIdx >= 0) {
-          if (e.altKey || penHoverMode === 'delete') {
+          if (
+            activeTool !== 'add-anchor-point' &&
+            (e.altKey || penHoverMode === 'delete' || activeTool === 'delete-anchor-point')
+          ) {
             handleDeleteVectorNode(nodeIdx);
             return;
           }
@@ -6975,17 +7351,23 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         if (segToAdd) {
           const localProjX = segToAdd.projectedX - ox;
           const localProjY = segToAdd.projectedY - oy;
-          shapePoints.splice(segToAdd.insertIndex, 0, {
-            x: localProjX,
-            y: localProjY,
-            type: 'corner',
-          });
-          const pathData = generateSvgPath(shapePoints, true);
-          const updated = { ...curShapeLayer, points: shapePoints, pathData };
+          const nextShapePoints = insertPointOnSegment(
+            shapePoints,
+            segToAdd.segmentIndex,
+            segToAdd.t,
+            localProjX,
+            localProjY,
+            true
+          );
+          const pathData = generateSvgPath(nextShapePoints, true);
+          const updated = { ...curShapeLayer, points: nextShapePoints, pathData };
           const nextLayers = layersRef.current.map((l) => (l.id === curShapeLayer.id ? updated : l));
           setLayers(nextLayers);
           layersRef.current = nextLayers;
           setSelectedVectorNodeIndex(segToAdd.insertIndex);
+          setSelectedVectorNodeIndices([segToAdd.insertIndex]);
+          setHoveredSegment(null);
+          setPenHoverMode('move-anchor');
           pushHistory(null, nextLayers, 'Add Anchor Point');
           return;
         }
@@ -7020,18 +7402,81 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     // Patch tool
     if (activeTool === 'patch') {
       e.stopPropagation();
-      if (!patchState.selection) {
+      const resolved = resolvePatchTargetLayer();
+      if (resolved.error) {
+        setError(resolved.error);
+        setPatchStatusMsg(resolved.error);
+        return;
+      }
+      setError('');
+
+      const curSel = patchStateRef.current?.selection;
+      const curOff = patchStateRef.current?.sourceOffset || { x: 0, y: 0 };
+      let clickedInsideSelection = false;
+      if (curSel?.points?.length >= 3) {
+        const testX = clickX - curOff.x;
+        const testY = clickY - curOff.y;
+        // Point-in-polygon check (with fallback bounding box check)
+        let inside = false;
+        const vs = curSel.points;
+        for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+          const xi = vs[i].x;
+          const yi = vs[i].y;
+          const xj = vs[j].x;
+          const yj = vs[j].y;
+          const intersect = yi > testY !== yj > testY && testX < ((xj - xi) * (testY - yi)) / (yj - yi) + xi;
+          if (intersect) inside = !inside;
+        }
+        clickedInsideSelection = inside;
+      }
+
+      const attachPatchWindowListeners = () => {
+        const handleGlobalPatchMove = (mEvt) => {
+          if (!patchDrawRef.current?.active && !patchDragRef.current?.active) {
+            window.removeEventListener('pointermove', handleGlobalPatchMove);
+            window.removeEventListener('pointerup', handleGlobalPatchUp);
+            window.removeEventListener('pointercancel', handleGlobalPatchUp);
+            return;
+          }
+          stagePointerMoveRef.current?.(mEvt);
+        };
+        const handleGlobalPatchUp = (uEvt) => {
+          window.removeEventListener('pointermove', handleGlobalPatchMove);
+          window.removeEventListener('pointerup', handleGlobalPatchUp);
+          window.removeEventListener('pointercancel', handleGlobalPatchUp);
+          if (patchDrawRef.current?.active || patchDragRef.current?.active) {
+            stagePointerUpRef.current?.(uEvt);
+          }
+        };
+        window.addEventListener('pointermove', handleGlobalPatchMove);
+        window.addEventListener('pointerup', handleGlobalPatchUp);
+        window.addEventListener('pointercancel', handleGlobalPatchUp);
+      };
+
+      if (curSel && clickedInsideSelection) {
+        const baseImg = new Image();
+        baseImg.crossOrigin = 'anonymous';
+        baseImg.src = resolved.dataUrl;
+        patchDragRef.current = {
+          startX: clickX,
+          startY: clickY,
+          baseOffset: { ...curOff },
+          currentOffset: { ...curOff },
+          layer: resolved.layer,
+          baseImg,
+          active: true,
+        };
+        setPatchStatusMsg('Previewing patch — release to apply');
+        attachPatchWindowListeners();
+      } else {
+        setPatchPreviewUrl(null);
+        setPatchState({ selection: null, sourceOffset: { x: 0, y: 0 }, isDragging: false });
         patchDrawRef.current = {
           points: [{ x: clickX, y: clickY }],
           active: true,
         };
-      } else {
-        patchDragRef.current = {
-          startX: clickX,
-          startY: clickY,
-          baseOffset: { ...patchState.sourceOffset },
-          active: true,
-        };
+        setPatchStatusMsg('Drawing selection...');
+        attachPatchWindowListeners();
       }
       return;
     }
@@ -7072,7 +7517,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       return;
     }
 
-    if (activeTool === 'text' || activeTool === 'text-vertical') {
+    if (TYPE_FAMILY_TOOLS.includes(activeTool)) {
       e.stopPropagation();
 
       // Check if clicking an existing text layer on canvas
@@ -7085,7 +7530,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         return clickX >= lx && clickX <= lx + lw && clickY >= ly && clickY <= ly + lh;
       });
 
-      if (hitTextLayer) {
+      if (hitTextLayer && activeTool !== 'text-on-path' && activeTool !== 'text-in-shape') {
         if (activeTextDraftRef.current) {
           commitOrDiscardDraft();
         }
@@ -7099,13 +7544,23 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         return;
       }
 
-      // If clicking outside on empty canvas while currently editing text: commit and do not create new draft
       if (editingTextLayerId) {
         finishEditingText(editingTextLayerId);
         return;
       }
       if (activeTextDraftRef.current) {
         commitOrDiscardDraft();
+        return;
+      }
+
+      if (activeTool === 'text-on-path' || activeTool === 'text-in-shape') {
+        textDrawRef.current = {
+          startX: clickX,
+          startY: clickY,
+          currentX: clickX,
+          currentY: clickY,
+          active: true,
+        };
         return;
       }
 
@@ -7282,9 +7737,34 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     }
 
     if (selectionDrawRef.current?.active) {
+      if (selectionDrawRef.current.type === 'polygonal-lasso') {
+        setPolyLassoPreview({
+          points: selectionDrawRef.current.points,
+          cursorX: curX,
+          cursorY: curY,
+        });
+        return;
+      }
+      if (selectionDrawRef.current.type === 'magnetic-lasso') {
+        const snapped = magneticEdgeMapRef.current
+          ? snapToNearestEdge(magneticEdgeMapRef.current, curX, curY, magneticWidth, magneticContrast)
+          : { x: curX, y: curY };
+        const pts = selectionDrawRef.current.points;
+        const last = pts[pts.length - 1];
+        const minStep = Math.max(4, Math.round(120 / Math.max(10, magneticFrequency)));
+        if (last && Math.hypot(snapped.x - last.x, snapped.y - last.y) >= minStep) {
+          pts.push({ x: snapped.x, y: snapped.y });
+        }
+        setPolyLassoPreview({
+          points: [...pts],
+          cursorX: snapped.x,
+          cursorY: snapped.y,
+        });
+        return;
+      }
       if (selectionDrawRef.current.type === 'lasso') {
         selectionDrawRef.current.points.push({ x: curX, y: curY });
-        setActiveSelection({
+        const draftLasso = {
           type: 'lasso',
           points: [...selectionDrawRef.current.points],
           x: Math.min(...selectionDrawRef.current.points.map((p) => p.x)),
@@ -7292,7 +7772,9 @@ export function EditImagePage({ embedded, embeddedOnly }) {
           width: Math.max(...selectionDrawRef.current.points.map((p) => p.x)) - Math.min(...selectionDrawRef.current.points.map((p) => p.x)),
           height: Math.max(...selectionDrawRef.current.points.map((p) => p.y)) - Math.min(...selectionDrawRef.current.points.map((p) => p.y)),
           feather: selectionFeather,
-        });
+        };
+        selectionDrawRef.current.finalSelection = draftLasso;
+        setActiveSelection(draftLasso);
       } else {
         selectionDrawRef.current.currentX = curX;
         selectionDrawRef.current.currentY = curY;
@@ -7302,14 +7784,14 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         let rawW = Math.abs(curX - sX);
         let rawH = Math.abs(curY - sY);
 
-        if (e.shiftKey) {
-          const side = Math.max(rawW, rawH);
-          rawW = side;
-          rawH = side;
+        if (e.shiftKey || (selectionDrawRef.current.type === 'marquee-rect' && marqueeStyle === 'fixed-ratio')) {
+          const ratio = marqueeStyle === 'fixed-ratio' && marqueeFixedH > 0 ? marqueeFixedW / marqueeFixedH : 1;
+          if (rawW / Math.max(1, rawH) > ratio) rawH = Math.round(rawW / ratio);
+          else rawW = Math.round(rawH * ratio);
         }
 
         let minX, minY, w, h;
-        if (e.altKey) {
+        if (e.altKey && selectionDrawRef.current.opMode === 'replace') {
           minX = sX - rawW;
           minY = sY - rawH;
           w = rawW * 2;
@@ -7321,14 +7803,16 @@ export function EditImagePage({ embedded, embeddedOnly }) {
           h = rawH;
         }
 
-        setActiveSelection({
-          type: selectionDrawRef.current.type === 'marquee-rect' ? 'rect' : 'ellipse',
+        const draftShapeSel = {
+          type: selectionDrawRef.current.type === 'marquee-ellipse' ? 'ellipse' : 'rect',
           x: Math.round(minX),
           y: Math.round(minY),
           width: Math.round(w),
           height: Math.round(h),
           feather: selectionFeather,
-        });
+        };
+        selectionDrawRef.current.finalSelection = draftShapeSel;
+        setActiveSelection(draftShapeSel);
       }
       return;
     }
@@ -7370,41 +7854,83 @@ export function EditImagePage({ embedded, embeddedOnly }) {
             return { ...prev, points: nextPoints };
           });
         } else if (penDragRef.current.type === 'move-vector-node') {
-          if (selectedLayer && selectedLayer.type === 'shape' && selectedLayer.points) {
+          if (selectedLayer && selectedLayer.type === 'shape') {
             const ox = selectedLayer.x || 0;
             const oy = selectedLayer.y || 0;
-            const currentPoints = [...selectedLayer.points];
+            const basePts = selectedLayer.points || convertShapeLayerToVectorPoints(selectedLayer);
+            const currentPoints = [...basePts];
             const old = currentPoints[idx];
             if (old) {
               const newLocalX = curX - ox;
               const newLocalY = curY - oy;
               const dLocalX = newLocalX - old.x;
               const dLocalY = newLocalY - old.y;
-              currentPoints[idx] = {
-                ...old,
-                x: newLocalX,
-                y: newLocalY,
-                cp1: old.cp1 ? { x: old.cp1.x + dLocalX, y: old.cp1.y + dLocalY } : undefined,
-                cp2: old.cp2 ? { x: old.cp2.x + dLocalX, y: old.cp2.y + dLocalY } : undefined,
-              };
+              const moveIndices =
+                penDragRef.current.selectedIndices && penDragRef.current.selectedIndices.length > 1 && penDragRef.current.selectedIndices.includes(idx)
+                  ? penDragRef.current.selectedIndices
+                  : [idx];
+
+              moveIndices.forEach((mIdx) => {
+                const target = currentPoints[mIdx];
+                if (!target) return;
+                currentPoints[mIdx] = {
+                  ...target,
+                  x: Math.round(target.x + dLocalX),
+                  y: Math.round(target.y + dLocalY),
+                  cp1: target.cp1 ? { x: Math.round(target.cp1.x + dLocalX), y: Math.round(target.cp1.y + dLocalY) } : undefined,
+                  cp2: target.cp2 ? { x: Math.round(target.cp2.x + dLocalX), y: Math.round(target.cp2.y + dLocalY) } : undefined,
+                };
+              });
               const pathData = generateSvgPath(currentPoints, true);
               const updated = { ...selectedLayer, points: currentPoints, pathData };
               setLayers((prev) => prev.map((l) => (l.id === selectedLayer.id ? updated : l)));
               layersRef.current = layersRef.current.map((l) => (l.id === selectedLayer.id ? updated : l));
             }
           }
+        } else if (penDragRef.current.type === 'convert-drag') {
+          if (selectedLayer && selectedLayer.type === 'shape') {
+            const ox = selectedLayer.x || 0;
+            const oy = selectedLayer.y || 0;
+            const basePts = selectedLayer.points || convertShapeLayerToVectorPoints(selectedLayer);
+            const currentPoints = [...basePts];
+            const pt = currentPoints[idx];
+            if (pt) {
+              const dragDist = Math.hypot((curX - penDragRef.current.anchorX) * (zoomRef.current || 1), (curY - penDragRef.current.anchorY) * (zoomRef.current || 1));
+              if (dragDist > 3 || penDragRef.current.hasDragged) {
+                penDragRef.current.hasDragged = true;
+                const localHx = Math.round(curX - ox);
+                const localHy = Math.round(curY - oy);
+                currentPoints[idx] = {
+                  ...pt,
+                  type: 'smooth',
+                  cp2: { x: localHx, y: localHy },
+                  cp1: { x: Math.round(2 * pt.x - localHx), y: Math.round(2 * pt.y - localHy) },
+                };
+                const pathData = generateSvgPath(currentPoints, true);
+                const updated = { ...selectedLayer, points: currentPoints, pathData };
+                setLayers((prev) => prev.map((l) => (l.id === selectedLayer.id ? updated : l)));
+                layersRef.current = layersRef.current.map((l) => (l.id === selectedLayer.id ? updated : l));
+              }
+            }
+          }
         } else if (penDragRef.current.type === 'drag-handle') {
-          if (selectedLayer && selectedLayer.type === 'shape' && selectedLayer.points) {
+          if (selectedLayer && selectedLayer.type === 'shape') {
             const ox = selectedLayer.x || 0;
             const oy = selectedLayer.y || 0;
             const handleName = penDragRef.current.handleName;
-            const currentPoints = [...selectedLayer.points];
+            const basePts = selectedLayer.points || convertShapeLayerToVectorPoints(selectedLayer);
+            const currentPoints = [...basePts];
             const pt = currentPoints[idx];
             if (pt) {
               const newHx = curX - ox;
               const newHy = curY - oy;
-              const updatedPt = { ...pt, [handleName]: { x: Math.round(newHx), y: Math.round(newHy) } };
-              if (pt.type === 'smooth' || pt.type === 'symmetric') {
+              const breakSym = Boolean(penDragRef.current.breakSymmetry);
+              const updatedPt = {
+                ...pt,
+                type: breakSym ? 'corner' : pt.type,
+                [handleName]: { x: Math.round(newHx), y: Math.round(newHy) },
+              };
+              if (!breakSym && (pt.type === 'smooth' || pt.type === 'symmetric')) {
                 const opp = handleName === 'cp1' ? 'cp2' : 'cp1';
                 const dx = newHx - pt.x;
                 const dy = newHy - pt.y;
@@ -7460,17 +7986,27 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         const nearPt = curPen.points.some(
           (pt, i) => (i !== 0 || curPen.points.length < 3) && Math.hypot((curX - pt.x) * effZoom, (curY - pt.y) * effZoom) < 14
         );
-        if (nearPt) {
+        if (activeTool === 'delete-anchor-point' && nearPt) {
           setPenHoverMode('delete');
           setHoveredSegment(null);
           return;
         }
 
-        const segThresh = Math.max(12, 12 / effZoom);
-        const closestSeg = findClosestSegment(curPen.points, curX, curY, false, segThresh);
-        if (closestSeg) {
+        if (activeTool === 'add-anchor-point') {
+          if (nearPt) {
+            setPenHoverMode('move-anchor');
+            setHoveredSegment(null);
+            return;
+          }
+          const segThresh = Math.max(12, 12 / effZoom);
+          const closestSeg = findClosestSegment(curPen.points, curX, curY, false, segThresh);
+          if (closestSeg) {
+            setPenHoverMode('add');
+            setHoveredSegment(closestSeg);
+            return;
+          }
           setPenHoverMode('add');
-          setHoveredSegment(closestSeg);
+          setHoveredSegment(null);
           return;
         }
 
@@ -7492,25 +8028,52 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         }));
         const hitThresh = Math.max(14, 14 / effZoom);
         const nearPt = docPoints.some((pt) => Math.hypot(curX - pt.x, curY - pt.y) < hitThresh);
+        const segThresh = Math.max(16, 16 / effZoom);
+        const closestSeg = findClosestSegment(docPoints, curX, curY, true, segThresh);
+
+        if (activeTool === 'convert-point') {
+          setHoveredSegment(null);
+          setPenHoverMode('convert-point');
+          return;
+        }
+        if (activeTool === 'direct-selection') {
+          setHoveredSegment(null);
+          setPenHoverMode('direct-selection');
+          return;
+        }
+        if (activeTool === 'add-anchor-point') {
+          if (nearPt) {
+            setPenHoverMode('move-anchor');
+            setHoveredSegment(null);
+          } else {
+            setPenHoverMode('add');
+            setHoveredSegment(closestSeg || null);
+          }
+          return;
+        }
+        if (activeTool === 'delete-anchor-point') {
+          setHoveredSegment(null);
+          setPenHoverMode('delete');
+          return;
+        }
+
         if (nearPt) {
-          setPenHoverMode(activeTool === 'direct-selection' ? 'direct-selection' : 'delete');
+          setPenHoverMode('delete');
           setHoveredSegment(null);
           return;
         }
-        const segThresh = Math.max(16, 16 / effZoom);
-        const closestSeg = findClosestSegment(docPoints, curX, curY, true, segThresh);
         if (closestSeg) {
-          setPenHoverMode(activeTool === 'direct-selection' ? 'direct-selection' : 'add');
-          setHoveredSegment(activeTool === 'direct-selection' ? null : closestSeg);
+          setPenHoverMode('add');
+          setHoveredSegment(closestSeg);
           return;
         }
         setHoveredSegment(null);
-        setPenHoverMode(activeTool === 'direct-selection' ? 'direct-selection' : 'pen');
+        setPenHoverMode('pen');
         return;
       }
 
       setHoveredSegment(null);
-      setPenHoverMode('pen');
+      setPenHoverMode(activeTool === 'add-anchor-point' ? 'add' : activeTool === 'delete-anchor-point' ? 'delete' : 'pen');
     }
 
     // Freeform Crop drawing move
@@ -7601,14 +8164,62 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     if (patchDragRef.current?.active) {
       const dx = curX - patchDragRef.current.startX;
       const dy = curY - patchDragRef.current.startY;
+      const nextOffset = {
+        x: (patchDragRef.current.baseOffset?.x || 0) + dx,
+        y: (patchDragRef.current.baseOffset?.y || 0) + dy,
+      };
+      patchDragRef.current.currentOffset = nextOffset;
       setPatchState((prev) => ({
         ...prev,
-        sourceOffset: {
-          x: (patchDragRef.current.baseOffset?.x || 0) + dx,
-          y: (patchDragRef.current.baseOffset?.y || 0) + dy,
-        },
+        sourceOffset: nextOffset,
         isDragging: true,
       }));
+
+      // Live pixel preview while dragging
+      const dragInfo = patchDragRef.current;
+      const curSel = patchStateRef.current?.selection;
+      if (dragInfo.baseImg?.complete && curSel?.points?.length >= 3 && !patchRafRef.current) {
+        patchRafRef.current = requestAnimationFrame(() => {
+          patchRafRef.current = null;
+          if (!patchDragRef.current?.active) return;
+          const img = dragInfo.baseImg;
+          const layer = dragInfo.layer;
+          const lw = Math.max(1, Math.round(layer.width || img.naturalWidth || currentWidth || 800));
+          const lh = Math.max(1, Math.round(layer.height || img.naturalHeight || currentHeight || 600));
+          const lx = layer.x || 0;
+          const ly = layer.y || 0;
+          const off = dragInfo.currentOffset || nextOffset;
+
+          const c = document.createElement('canvas');
+          c.width = lw;
+          c.height = lh;
+          const ctx = c.getContext('2d');
+          const tShiftX = patchMode === 'destination' ? off.x : 0;
+          const tShiftY = patchMode === 'destination' ? off.y : 0;
+          const sShiftX = patchMode === 'destination' ? -off.x : off.x;
+          const sShiftY = patchMode === 'destination' ? -off.y : off.y;
+
+          ctx.save();
+          ctx.beginPath();
+          curSel.points.forEach((p, idx) => {
+            const px = p.x - lx + tShiftX;
+            const py = p.y - ly + tShiftY;
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.closePath();
+          ctx.clip();
+          ctx.drawImage(img, -sShiftX, -sShiftY, lw, lh);
+          ctx.restore();
+          setPatchPreviewUrl({
+            url: c.toDataURL('image/png'),
+            x: lx,
+            y: ly,
+            width: lw,
+            height: lh,
+          });
+        });
+      }
     }
   };
 
@@ -7632,9 +8243,31 @@ export function EditImagePage({ embedded, embeddedOnly }) {
 
     if (penDragRef.current?.active) {
       const dragType = penDragRef.current.type;
+      const dragIdx = penDragRef.current.pointIndex;
+      const hasDragged = penDragRef.current.hasDragged;
       penDragRef.current.active = false;
       penDragRef.current = null;
-      if (dragType === 'move-vector-node' || dragType === 'drag-handle') {
+      if (dragType === 'convert-drag') {
+        if (!hasDragged) {
+          const curShape = selectedLayerRef.current?.type === 'shape' ? selectedLayerRef.current : null;
+          if (curShape) {
+            const basePts = curShape.points || convertShapeLayerToVectorPoints(curShape);
+            const nextPts = basePts.map((p, i) => {
+              if (i !== dragIdx) return p;
+              const { cp1: _c1, cp2: _c2, ...rest } = p;
+              return { ...rest, type: 'corner' };
+            });
+            const pathData = generateSvgPath(nextPts, true);
+            const updated = { ...curShape, points: nextPts, pathData };
+            const nextLayers = (layersRef.current || []).map((l) => (l.id === curShape.id ? updated : l));
+            setLayers(nextLayers);
+            layersRef.current = nextLayers;
+            pushHistory(null, nextLayers, 'Convert Anchor to Corner');
+          }
+        } else {
+          pushHistory(null, layersRef.current, 'Convert Anchor to Smooth Curve');
+        }
+      } else if (dragType === 'move-vector-node' || dragType === 'drag-handle') {
         pushHistory(null, layersRef.current, 'Edit Vector Shape');
       } else if (dragType === 'move-shape-body') {
         pushHistory(null, layersRef.current, 'Move Vector Shape');
@@ -7643,7 +8276,29 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     }
 
     if (selectionDrawRef.current?.active) {
-      selectionDrawRef.current.active = false;
+      const drawState = selectionDrawRef.current;
+      // Polygonal & Magnetic Lasso remain active across clicks until closed
+      if (drawState.type === 'polygonal-lasso' || drawState.type === 'magnetic-lasso') {
+        return;
+      }
+      selectionDrawRef.current = null;
+      const finalSel = drawState.finalSelection;
+      if (drawState.type === 'object-selection' && finalSel && finalSel.width >= 4 && finalSel.height >= 4) {
+        buildCompositeSelectionCanvas().then((comp) => {
+          const ctx = comp.getContext('2d');
+          const objSel = objectSelectInRect(ctx, finalSel.x, finalSel.y, finalSel.width, finalSel.height, comp.width, comp.height);
+          if (objSel) {
+            setActiveSelection(combineSelections(drawState.prevSelection, objSel, drawState.opMode || 'replace', currentWidth, currentHeight));
+          }
+        });
+        return;
+      }
+      if (finalSel && (finalSel.width >= 2 || finalSel.height >= 2 || finalSel.points?.length >= 3)) {
+        setActiveSelection(combineSelections(drawState.prevSelection, finalSel, drawState.opMode || 'replace', currentWidth, currentHeight));
+      } else {
+        setActiveSelection(drawState.prevSelection || null);
+      }
+      return;
     }
 
     if (cropDrawRef.current?.active) {
@@ -7668,6 +8323,131 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       textDrawRef.current = null;
       setTextDragBox(null);
 
+      if (activeTool === 'text-on-path') {
+        const shapes = [...layersRef.current].reverse().filter((l) => !l.hidden && !l.locked && l.type === 'shape');
+        let hitShape = shapes.find((l) => {
+          const pts = getShapeDocPoints(l);
+          return Boolean(findClosestSegment(pts, startX, startY, true, 26));
+        });
+        if (!hitShape) {
+          hitShape = shapes.find((l) => {
+            const lx = l.x ?? 0;
+            const ly = l.y ?? 0;
+            const lw = l.width ?? 100;
+            const lh = l.height ?? 100;
+            return startX >= lx - 12 && startX <= lx + lw + 12 && startY >= ly - 12 && startY <= ly + lh + 12;
+          });
+        }
+        const activePenPts = penPathRef.current?.points?.length >= 2 ? penPathRef.current.points : null;
+        if (!hitShape && !activePenPts) {
+          setError('Click on a vector shape or Pen path to place text along it.');
+          return;
+        }
+        const docPts = hitShape ? getShapeDocPoints(hitShape) : activePenPts;
+        const draft = {
+          isParagraph: false,
+          textMode: 'path',
+          orientation: 'horizontal',
+          text: '',
+          x: hitShape ? (hitShape.x ?? 0) : 0,
+          y: hitShape ? (hitShape.y ?? 0) : 0,
+          width: hitShape ? (hitShape.width ?? 200) : (currentWidth || 400),
+          height: hitShape ? (hitShape.height ?? 200) : (currentHeight || 400),
+          autoWidth: false,
+          pathLayerId: hitShape?.id || null,
+          pathPoints: docPts,
+          pathClosed: hitShape ? true : Boolean(penPathRef.current?.closed),
+          pathStartOffset: 0,
+          pathEndOffset: 100,
+          pathBaselineShift: 0,
+          reverseDirection: false,
+          flipSide: false,
+          fontFamily: DEFAULT_TEXT_STYLE.fontFamily,
+          fontSize: 24,
+          fontWeight: 'bold',
+          fontStyle: DEFAULT_TEXT_STYLE.fontStyle,
+          underline: false,
+          color: '#000000',
+          align: 'center',
+          bgColor: 'transparent',
+          strokeColor: DEFAULT_TEXT_STYLE.strokeColor,
+          strokeWidth: 0,
+          shadowColor: 'rgba(0,0,0,0.5)',
+          shadowBlur: 0,
+          shadowOffsetX: 2,
+          shadowOffsetY: 2,
+          letterSpacing: 0,
+          lineHeight: 1.2,
+          locked: false,
+          hidden: false,
+          opacity: 100,
+          rotation: 0,
+        };
+        pendingTextFocusRef.current = true;
+        setActiveTextDraft(draft);
+        activeTextDraftRef.current = draft;
+        setEditingTextLayerId(null);
+        setSelectedLayerId(null);
+        setSelectedLayerIds([]);
+        return;
+      }
+
+      if (activeTool === 'text-in-shape') {
+        const hitShape = [...layersRef.current].reverse().find((l) => {
+          if (l.hidden || l.locked || l.type !== 'shape') return false;
+          const lx = l.x ?? 0;
+          const ly = l.y ?? 0;
+          const lw = l.width ?? 100;
+          const lh = l.height ?? 100;
+          return startX >= lx && startX <= lx + lw && startY >= ly && startY <= ly + lh;
+        });
+        if (!hitShape) {
+          setError('Click inside a closed vector shape to place text inside it.');
+          return;
+        }
+        const draft = {
+          isParagraph: true,
+          textMode: 'shape',
+          orientation: 'horizontal',
+          text: '',
+          x: hitShape.x ?? 0,
+          y: hitShape.y ?? 0,
+          width: hitShape.width ?? 200,
+          height: hitShape.height ?? 200,
+          autoWidth: false,
+          shapeLayerId: hitShape.id,
+          shapePoints: getShapeDocPoints(hitShape),
+          shapePadding: 14,
+          fontFamily: DEFAULT_TEXT_STYLE.fontFamily,
+          fontSize: 18,
+          fontWeight: 'normal',
+          fontStyle: DEFAULT_TEXT_STYLE.fontStyle,
+          underline: false,
+          color: '#000000',
+          align: 'center',
+          bgColor: 'transparent',
+          strokeColor: DEFAULT_TEXT_STYLE.strokeColor,
+          strokeWidth: 0,
+          shadowColor: 'rgba(0,0,0,0.5)',
+          shadowBlur: 0,
+          shadowOffsetX: 2,
+          shadowOffsetY: 2,
+          letterSpacing: 0,
+          lineHeight: 1.25,
+          locked: false,
+          hidden: false,
+          opacity: 100,
+          rotation: 0,
+        };
+        pendingTextFocusRef.current = true;
+        setActiveTextDraft(draft);
+        activeTextDraftRef.current = draft;
+        setEditingTextLayerId(null);
+        setSelectedLayerId(null);
+        setSelectedLayerIds([]);
+        return;
+      }
+
       const dragDist = Math.hypot(currentX - startX, currentY - startY);
       const isParagraph = dragDist > 20;
 
@@ -7676,21 +8456,39 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       const w = Math.max(20, Math.abs(currentX - startX));
       const h = Math.max(20, Math.abs(currentY - startY));
 
-      const defaultFontSize = isParagraph ? 16 : DEFAULT_TEXT_STYLE.fontSize;
-      const defaultWidth = isParagraph ? Math.max(120, w) : 260;
-      const defaultHeight = isParagraph ? Math.max(60, h) : Math.round(defaultFontSize * 1.5);
+      const isVerticalTool = activeTool === 'text-vertical' || activeTool === 'text-mask-v';
+      const isMaskTool = activeTool === 'text-mask-h' || activeTool === 'text-mask-v';
+      const defaultFontSize = isParagraph && !isVerticalTool ? 16 : DEFAULT_TEXT_STYLE.fontSize;
+      const defaultWidth = isVerticalTool
+        ? 56
+        : isParagraph
+          ? Math.max(120, w)
+          : 260;
+      const defaultHeight = isVerticalTool
+        ? isParagraph
+          ? Math.max(140, h)
+          : 260
+        : isParagraph
+          ? Math.max(60, h)
+          : Math.round(defaultFontSize * 1.5);
 
       const posX = Math.max(0, Math.min(Math.max(0, (currentWidth || 800) - 40), minX));
       const posY = Math.max(0, Math.min(Math.max(0, (currentHeight || 600) - 20), minY));
 
       const draft = {
+        createdAt: Date.now(),
         isParagraph,
+        textMode: isVerticalTool ? 'vertical' : 'horizontal',
+        orientation: isVerticalTool ? 'vertical' : 'horizontal',
+        isTypeMask: isMaskTool,
+        autoHeight: !isParagraph,
+        verticalDirection: 'rtl',
         text: '',
         x: posX,
         y: posY,
         width: defaultWidth,
         height: defaultHeight,
-        autoWidth: !isParagraph,
+        autoWidth: !isParagraph && !isVerticalTool,
         fontFamily: DEFAULT_TEXT_STYLE.fontFamily,
         fontSize: defaultFontSize,
         fontWeight: isParagraph ? 'normal' : 'bold',
@@ -7807,14 +8605,27 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       const pts = patchDrawRef.current.points || [];
       if (pts.length < 3) {
         setPatchState({ selection: null, sourceOffset: { x: 0, y: 0 }, isDragging: false });
+        setPatchStatusMsg('Draw a freehand selection around the unwanted area');
+      } else {
+        setPatchStatusMsg('Drag selection to a clean source area');
       }
     }
 
     if (patchDragRef.current?.active) {
+      const curOffset = patchDragRef.current.currentOffset || patchStateRef.current?.sourceOffset || { x: 0, y: 0 };
       patchDragRef.current.active = false;
-      const curOffset = patchState?.sourceOffset || { x: 0, y: 0 };
-      if (patchState?.selection && (Math.abs(curOffset.x) > 1 || Math.abs(curOffset.y) > 1)) {
-        handleApplyPatch({ ...patchState, sourceOffset: curOffset, isDragging: false });
+      patchDragRef.current = null;
+      if (patchRafRef.current) {
+        cancelAnimationFrame(patchRafRef.current);
+        patchRafRef.current = null;
+      }
+      setPatchPreviewUrl(null);
+      const curPatch = patchStateRef.current;
+      if (curPatch?.selection && (Math.abs(curOffset.x) > 1 || Math.abs(curOffset.y) > 1)) {
+        handleApplyPatch({ ...curPatch, sourceOffset: curOffset, isDragging: false });
+      } else {
+        setPatchState((prev) => ({ ...prev, isDragging: false }));
+        setPatchStatusMsg('Drag selection to a clean source area');
       }
     }
   };
@@ -7829,7 +8640,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     if (Date.now() - lastMarqueeDragEndTimeRef.current < 400) {
       return;
     }
-    if (activeTool === 'text' || activeTool === 'text-vertical') {
+    if (TYPE_FAMILY_TOOLS.includes(activeTool)) {
       return;
     }
     if (activeTextDraftRef.current) {
@@ -9431,9 +10242,9 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       return;
     }
     if (activeTool === 'crop' || activeTab === 'crop') return;
-    if (activeTool === 'text' || activeTool === 'text-vertical') {
+    if (TYPE_FAMILY_TOOLS.includes(activeTool)) {
       const layer = layersRef.current.find((l) => l.id === layerId);
-      if (layer && layer.type === 'text') {
+      if (layer && layer.type === 'text' && activeTool !== 'text-on-path' && activeTool !== 'text-in-shape') {
         e.stopPropagation();
         if (activeTextDraftRef.current) {
           commitOrDiscardDraft();
@@ -9996,6 +10807,87 @@ export function EditImagePage({ embedded, embeddedOnly }) {
 
     const content = text || '';
     if (!content.trim()) return;
+
+    const tMode = layer.textMode || (layer.orientation === 'vertical' ? 'vertical' : 'horizontal');
+    const hasWarp = Boolean(layer.warp?.style && layer.warp.style !== 'none');
+    const hasAdv = Boolean(
+      layer.allCaps ||
+      layer.smallCaps ||
+      layer.superscript ||
+      layer.subscript ||
+      layer.strikethrough ||
+      (layer.horizontalScale && layer.horizontalScale !== 100) ||
+      (layer.verticalScale && layer.verticalScale !== 100) ||
+      (layer.baselineShift && layer.baselineShift !== 0)
+    );
+
+    // Advanced Canvas Rendering: Vertical, Path, Shape, Warped, or Advanced Styled Text
+    if (tMode === 'vertical' || tMode === 'path' || tMode === 'shape' || hasWarp || hasAdv) {
+      const renderGlyphList = (glyphs, offsetX = 0, offsetY = 0, baseline = 'middle') => {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = baseline;
+        glyphs.forEach((g) => {
+          ctx.save();
+          ctx.translate(x + offsetX + g.x, y + offsetY + g.y);
+          if (g.angleDeg) ctx.rotate((g.angleDeg * Math.PI) / 180);
+          if (g.scaleX !== 1 || g.scaleY !== 1) ctx.scale(g.scaleX || 1, g.scaleY || 1);
+          ctx.font = buildCanvasFont(layer, g.fontSize);
+          if (strokeWidth > 0 && strokeColor && strokeColor !== 'transparent') {
+            ctx.strokeStyle = strokeColor;
+            ctx.lineWidth = strokeWidth;
+            ctx.strokeText(g.char, 0, 0);
+          }
+          ctx.fillStyle = effectiveColor;
+          ctx.fillText(g.char, 0, 0);
+          ctx.restore();
+        });
+        ctx.restore();
+      };
+
+      if (tMode === 'path') {
+        const targetShape = (layersRef.current || []).find((l) => l.id === layer.pathLayerId);
+        const docPts = targetShape ? getShapeDocPoints(targetShape) : layer.pathPoints || [];
+        const { glyphs } = computePathTextLayout(content, docPts, layer.pathClosed !== false, layer);
+        renderGlyphList(glyphs, -(layer.x || 0), -(layer.y || 0), 'middle');
+        return;
+      }
+
+      if (tMode === 'shape') {
+        const targetShape = (layersRef.current || []).find((l) => l.id === layer.shapeLayerId);
+        const docPts = targetShape ? getShapeDocPoints(targetShape) : layer.shapePoints || [];
+        const { lines } = computeShapeTextLayout(content, docPts, layer);
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.font = buildCanvasFont(layer);
+        const ox = -(layer.x || 0);
+        const oy = -(layer.y || 0);
+        lines.forEach((line) => {
+          if (strokeWidth > 0 && strokeColor && strokeColor !== 'transparent') {
+            ctx.strokeStyle = strokeColor;
+            ctx.lineWidth = strokeWidth;
+            ctx.strokeText(line.text, x + ox + line.x, y + oy + line.y);
+          }
+          ctx.fillStyle = effectiveColor;
+          ctx.fillText(line.text, x + ox + line.x, y + oy + line.y);
+        });
+        ctx.restore();
+        return;
+      }
+
+      if (tMode === 'vertical') {
+        const vLayout = computeVerticalTextLayout(content, layer);
+        const glyphs = hasWarp ? computeWarpedTextLayout(content, layer).glyphs : vLayout.glyphs;
+        renderGlyphList(glyphs, 0, 0, 'middle');
+        return;
+      }
+
+      const warped = computeWarpedTextLayout(content, layer);
+      renderGlyphList(warped.glyphs, 0, 0, 'alphabetic');
+      return;
+    }
+
     const rawLines = content.split('\n');
     const lineH = Math.round(fontSize * (lineHeight || 1.2));
     const pad = 4;
@@ -10450,6 +11342,35 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   };
 
   const handleMouseDownViewport = (e) => {
+    if (e.pointerId !== undefined) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointersRef.current.size === 2) {
+        const pts = Array.from(activePointersRef.current.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+        pinchStateRef.current = {
+          startDist: Math.max(10, dist),
+          startMidX: midX,
+          startMidY: midY,
+          startZoom: zoomRef.current || 1,
+          startPan: { ...pan },
+        };
+        setIsPanning(false);
+        return;
+      }
+      if (e.pointerType === 'touch' && (e.target === viewportRef.current || e.target === stageRef.current)) {
+        const now = Date.now();
+        const prevTap = lastTapRef.current;
+        if (now - prevTap.time < 300 && Math.hypot(e.clientX - prevTap.x, e.clientY - prevTap.y) < 20) {
+          lastTapRef.current = { time: 0, x: 0, y: 0 };
+          handleFitScreen?.();
+          return;
+        }
+        lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+      }
+    }
+
     const clientX = e.clientX !== undefined ? e.clientX : e.touches?.[0]?.clientX;
     const clientY = e.clientY !== undefined ? e.clientY : e.touches?.[0]?.clientY;
     if (isPanActive || activeTool === 'hand' || isSpacePressedRef.current || isSpaceHandActive || e.button === 1) {
@@ -10497,6 +11418,24 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   };
 
   const handleMouseMoveViewport = (e) => {
+    if (e.pointerId !== undefined && activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointersRef.current.size === 2 && pinchStateRef.current) {
+        const pts = Array.from(activePointersRef.current.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+        const ps = pinchStateRef.current;
+        const scale = dist / ps.startDist;
+        const nextZoom = Math.max(0.15, Math.min(4, +(ps.startZoom * scale).toFixed(3)));
+        setZoom(nextZoom);
+        setPan({
+          x: ps.startPan.x + (midX - ps.startMidX),
+          y: ps.startPan.y + (midY - ps.startMidY),
+        });
+        return;
+      }
+    }
     if (isPanning) {
       const clientX = e.clientX !== undefined ? e.clientX : e.touches?.[0]?.clientX;
       const clientY = e.clientY !== undefined ? e.clientY : e.touches?.[0]?.clientY;
@@ -10512,7 +11451,13 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     }
   };
 
-  const handleMouseUpViewport = () => {
+  const handleMouseUpViewport = (e) => {
+    if (e?.pointerId !== undefined) {
+      activePointersRef.current.delete(e.pointerId);
+      if (activePointersRef.current.size < 2) {
+        pinchStateRef.current = null;
+      }
+    }
     if (isPanning) setIsPanning(false);
     if (activeTab === 'erase') handleEraseEnd();
   };
@@ -10788,9 +11733,9 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   // Dedicated Tool Overlay State Disambiguation
   const isCropTool = activeTool === 'crop' || activeTab === 'crop';
   const isMoveTool = !isCropTool && (activeTool === 'move' || (!activeTool && (activeTab === 'move' || !activeTab)));
-  const isTextTool = !isCropTool && (activeTool === 'text' || activeTab === 'text');
-  const isPenTool = !isCropTool && activeTool === 'pen';
-  const isSelectionTool = !isCropTool && ['marquee-rect', 'marquee-ellipse', 'single-row-marquee', 'single-column-marquee', 'lasso', 'polygonal-lasso', 'magic-wand'].includes(activeTool);
+  const isTextTool = !isCropTool && (TYPE_FAMILY_TOOLS.includes(activeTool) || activeTab === 'text');
+  const isPenTool = !isCropTool && PEN_FAMILY_TOOLS.includes(activeTool);
+  const isSelectionTool = !isCropTool && ['marquee-rect', 'marquee-ellipse', 'single-row-marquee', 'single-column-marquee', 'lasso', 'polygonal-lasso', 'magnetic-lasso', 'magic-wand', 'object-selection'].includes(activeTool);
 
   return (
     <ToolPageLayout embeddedOnly>
@@ -10981,6 +11926,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
               selectedLayerIds={selectedLayerIds}
               selectedLayerId={selectedLayerId}
               onUpdateLayer={handleUpdateLayer}
+              onOpenWarpText={handleOpenWarpModal}
+              onOpenWarpText={handleOpenWarpModal}
               currentWidth={currentWidth}
               currentHeight={currentHeight}
               zoom={zoom}
@@ -11008,6 +11955,24 @@ export function EditImagePage({ embedded, embeddedOnly }) {
               onSelectionFeatherChange={setSelectionFeather}
               selectionTolerance={selectionTolerance}
               onSelectionToleranceChange={setSelectionTolerance}
+              selectionOpMode={selectionOpMode}
+              onSelectionOpModeChange={setSelectionOpMode}
+              marqueeStyle={marqueeStyle}
+              onMarqueeStyleChange={setMarqueeStyle}
+              marqueeFixedW={marqueeFixedW}
+              onMarqueeFixedWChange={setMarqueeFixedW}
+              marqueeFixedH={marqueeFixedH}
+              onMarqueeFixedHChange={setMarqueeFixedH}
+              wandContiguous={wandContiguous}
+              onWandContiguousChange={setWandContiguous}
+              wandSampleAllLayers={wandSampleAllLayers}
+              onWandSampleAllLayersChange={setWandSampleAllLayers}
+              magneticWidth={magneticWidth}
+              onMagneticWidthChange={setMagneticWidth}
+              magneticContrast={magneticContrast}
+              onMagneticContrastChange={setMagneticContrast}
+              magneticFrequency={magneticFrequency}
+              onMagneticFrequencyChange={setMagneticFrequency}
               onDeselect={handleDeselect}
               onInvertSelection={handleInvertSelection}
               onSelectAll={handleSelectAll}
@@ -11028,9 +11993,11 @@ export function EditImagePage({ embedded, embeddedOnly }) {
               onClearPenPath={handleClearPenPath}
               patchMode={patchMode}
               onPatchModeChange={setPatchMode}
+              onOpenWarpText={handleOpenWarpModal}
               patchFeather={patchFeather}
               onPatchFeatherChange={setPatchFeather}
               hasPatchSelection={Boolean(patchState?.selection)}
+              patchStatusMsg={patchStatusMsg}
               onApplyPatch={handleApplyPatch}
               onCancelPatch={handleCancelPatch}
               cropPreset={cropPreset}
@@ -11062,6 +12029,10 @@ export function EditImagePage({ embedded, embeddedOnly }) {
               textSettings={textSettings}
               onUpdateTextSettings={handleUpdateTextSettings}
               onApplyTextPreset={handleApplyTextPreset}
+              inputLanguage={inputLanguage}
+              onInputLanguageChange={handleChangeInputLanguage}
+              inputLanguage={inputLanguage}
+              onInputLanguageChange={handleChangeInputLanguage}
               activeShapeType={
                 ['rect', 'rounded-rect', 'circle', 'ellipse', 'triangle', 'line', 'star', 'polygon', 'arrow', 'custom-shape'].includes(activeTool)
                   ? activeTool
@@ -11278,8 +12249,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                         ? (selectedLayer && (selectedLayer.locked || selectedLayer.hidden || ['text', 'shape', 'group'].includes(selectedLayer.type))
                             ? 'not-allowed'
                             : 'none')
-                        : activeTool === 'eyedropper'
-                          ? 'crosshair'
+                        : activeTool === 'eyedropper' || activeTool === 'patch'
+                          ? (activeTool === 'patch' && patchState?.isDragging ? 'grabbing' : 'crosshair')
                           : (isSelectionTool || isCropTool)
                             ? 'crosshair'
                             : (activeTool === 'text' || activeTool === 'text-vertical')
@@ -11424,7 +12395,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                                     : layer.locked
                                       ? 'default'
                                       : 'move',
-                            pointerEvents: (activeTab === 'erase' || ['brush', 'pencil', 'color-replacement', 'eraser', 'eyedropper', 'patch', 'spot-healing'].includes(activeTool) || isCropTool || isPenTool || isSelectionTool) ? 'none' : 'auto',
+                            pointerEvents: (activeTab === 'erase' || ['brush', 'pencil', 'color-replacement', 'eraser', 'eyedropper', 'patch', 'spot-healing', 'text-on-path', 'text-in-shape'].includes(activeTool) || isCropTool || isPenTool || isSelectionTool) ? 'none' : 'auto',
                           }}
                           onClick={(e) => {
                             if (isCropTool || isSpacePressedRef.current || isSpaceHandActive || activeTool === 'hand' || isPanning) return;
@@ -11432,8 +12403,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                               e.stopPropagation();
                               return;
                             }
-                            if (activeTool === 'text' || activeTool === 'text-vertical') {
-                              if (layer.type === 'text') {
+                            if (TYPE_FAMILY_TOOLS.includes(activeTool)) {
+                              if (layer.type === 'text' && activeTool !== 'text-on-path' && activeTool !== 'text-in-shape') {
                                 e.stopPropagation();
                                 if (activeTextDraftRef.current) {
                                   commitOrDiscardDraft();
@@ -11765,8 +12736,42 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                             })()}
 
                             {/* Render Text */}
-                            {layer.type === 'text' && (
-                              editingTextLayerId === layer.id ? (
+                            {layer.type === 'text' && (() => {
+                              const tMode = layer.textMode || (layer.orientation === 'vertical' ? 'vertical' : 'horizontal');
+                              const hasWarp = Boolean(layer.warp?.style && layer.warp.style !== 'none');
+                              const hasAdv = Boolean(
+                                layer.allCaps ||
+                                layer.smallCaps ||
+                                layer.superscript ||
+                                layer.subscript ||
+                                layer.strikethrough ||
+                                (layer.horizontalScale && layer.horizontalScale !== 100) ||
+                                (layer.verticalScale && layer.verticalScale !== 100) ||
+                                (layer.baselineShift && layer.baselineShift !== 0)
+                              );
+                              if (tMode === 'vertical' || tMode === 'path' || tMode === 'shape' || hasWarp || hasAdv) {
+                                return (
+                                  <VectorTextRenderer
+                                    layer={layer}
+                                    allLayers={layers}
+                                    isEditing={editingTextLayerId === layer.id}
+                                    isSelected={selectedLayerId === layer.id || selectedLayerIds.includes(layer.id)}
+                                    onStartEdit={(e) => startEditingText(layer.id, e)}
+                                    onChangeText={(val) =>
+                                      handleUpdateLayer(layer.id, {
+                                        text: val,
+                                        name: val.trim() ? val.slice(0, 30) : 'Text Layer',
+                                      })
+                                    }
+                                    onFinishEdit={() => finishEditingText(layer.id)}
+                                    onCancelEdit={() => cancelEditingText(layer.id)}
+                                    canvasWidth={currentWidth}
+                                    canvasHeight={currentHeight}
+                                    inputLanguage={inputLanguage}
+                                  />
+                                );
+                              }
+                              return editingTextLayerId === layer.id ? (
                                 <textarea
                                   ref={(el) => {
                                     textEditorRef.current = el;
@@ -11774,42 +12779,50 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                                   autoFocus
                                   data-text-editor="true"
                                   data-testid="inline-text-editor"
+                                  dir={isRtlLanguage(inputLanguage) ? 'rtl' : 'ltr'}
                                   value={layer.text || ''}
                                   placeholder=""
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    handleUpdateLayer(layer.id, {
-                                      text: val,
-                                      name: val.trim() ? val.slice(0, 30) : 'Text Layer',
-                                    });
-                                  }}
+                                  onChange={inlineTranslit.handleChangeWithTransliteration}
+                                  onCompositionStart={inlineTranslit.handleCompositionStart}
+                                  onCompositionEnd={inlineTranslit.handleCompositionEnd}
+                                  onSelect={inlineTranslit.handleSelectOrClickCaret}
                                   onMouseDown={(e) => e.stopPropagation()}
                                   onPointerDown={(e) => e.stopPropagation()}
-                                  onClick={(e) => e.stopPropagation()}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    inlineTranslit.handleSelectOrClickCaret(e);
+                                  }}
                                   onBlur={(e) => {
                                     const rel = e.relatedTarget;
                                     if (
                                       rel &&
                                       (rel.closest('[data-testid="contextual-toolbar"]') ||
                                         rel.closest('[data-testid="properties-panel"]') ||
+                                        rel.closest('[data-testid="transliteration-popup"]') ||
                                         rel.closest('[class*="contextualToolbar"]') ||
                                         rel.closest('[class*="propertiesPanel"]'))
                                     ) {
                                       return;
                                     }
+                                    inlineTranslit.clearSuggestions();
                                     finishEditingText(layer.id);
                                   }}
                                   onKeyDown={(e) => {
                                     e.stopPropagation();
+                                    if (inlineTranslit.handleKeyDownWithTransliteration(e)) {
+                                      return;
+                                    }
                                     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                                       e.preventDefault();
                                       e.nativeEvent?.stopImmediatePropagation?.();
+                                      inlineTranslit.clearSuggestions();
                                       finishEditingText(layer.id);
                                       return;
                                     }
                                     if (e.key === 'Escape') {
                                       e.preventDefault();
                                       e.nativeEvent?.stopImmediatePropagation?.();
+                                      inlineTranslit.clearSuggestions();
                                       cancelEditingText(layer.id);
                                       return;
                                     }
@@ -11822,7 +12835,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                                   }}
                                   className={styles.inlineEditTextarea}
                                   style={{
-                                    fontFamily: layer.fontFamily,
+                                    fontFamily: layer.fontFamily ? `"${layer.fontFamily}", "Noto Sans Devanagari", "Noto Sans Gurmukhi", sans-serif` : 'sans-serif',
                                     fontSize: `${layer.fontSize}px`,
                                     fontWeight: layer.fontWeight,
                                     fontStyle: layer.fontStyle,
@@ -11848,13 +12861,14 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                               ) : (
                                 <div
                                   data-text-content="true"
+                                  dir={hasRtlCharacters(layer.text) ? 'rtl' : 'ltr'}
                                   className={styles.stageTextContent}
                                   onDoubleClick={(e) => {
                                     e.stopPropagation();
                                     startEditingText(layer.id, e);
                                   }}
                                   style={{
-                                    fontFamily: layer.fontFamily,
+                                    fontFamily: layer.fontFamily ? `"${layer.fontFamily}", "Noto Sans Devanagari", "Noto Sans Gurmukhi", sans-serif` : 'sans-serif',
                                     fontSize: `${layer.fontSize}px`,
                                     fontWeight: layer.fontWeight,
                                     fontStyle: layer.fontStyle,
@@ -11888,8 +12902,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                                 >
                                   {layer.text || ''}
                                 </div>
-                              )
-                            )}
+                              );
+                            })()}
                           </div>
                         </div>
                       );
@@ -11919,6 +12933,22 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                         onMouseDown={(e) => e.stopPropagation()}
                         onPointerDown={(e) => e.stopPropagation()}
                       >
+                        {activeTextDraft.textMode === 'vertical' ||
+                        activeTextDraft.textMode === 'path' ||
+                        activeTextDraft.textMode === 'shape' ? (
+                          <VectorTextRenderer
+                            layer={activeTextDraft}
+                            allLayers={layers}
+                            isEditing={true}
+                            isSelected={true}
+                            onChangeText={(val) => handleUpdateDraftText(val)}
+                            onFinishEdit={commitOrDiscardDraft}
+                            onCancelEdit={discardDraft}
+                            canvasWidth={currentWidth}
+                            canvasHeight={currentHeight}
+                            inputLanguage={inputLanguage}
+                          />
+                        ) : (
                         <textarea
                           ref={(el) => {
                             textEditorRef.current = el;
@@ -11927,35 +12957,52 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                           data-text-editor="true"
                           data-testid="inline-text-editor"
                           data-text-draft-editor="true"
+                          dir={isRtlLanguage(inputLanguage) ? 'rtl' : 'ltr'}
                           value={activeTextDraft.text || ''}
                           placeholder=""
-                          onChange={(e) => {
-                            handleUpdateDraftText(e.target.value);
+                          onChange={inlineTranslit.handleChangeWithTransliteration}
+                          onCompositionStart={inlineTranslit.handleCompositionStart}
+                          onCompositionEnd={inlineTranslit.handleCompositionEnd}
+                          onSelect={inlineTranslit.handleSelectOrClickCaret}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            inlineTranslit.handleSelectOrClickCaret(e);
                           }}
                           onBlur={(e) => {
+                            if (Date.now() - (activeTextDraftRef.current?.createdAt || 0) < 300) {
+                              textEditorRef.current?.focus();
+                              return;
+                            }
                             const rel = e.relatedTarget;
                             if (
                               rel &&
                               (rel.closest('[data-testid="contextual-toolbar"]') ||
                                 rel.closest('[data-testid="properties-panel"]') ||
+                                rel.closest('[data-testid="transliteration-popup"]') ||
                                 rel.closest('[class*="contextualToolbar"]') ||
                                 rel.closest('[class*="propertiesPanel"]'))
                             ) {
                               return;
                             }
+                            inlineTranslit.clearSuggestions();
                             commitOrDiscardDraft();
                           }}
                           onKeyDown={(e) => {
                             e.stopPropagation();
+                            if (inlineTranslit.handleKeyDownWithTransliteration(e)) {
+                              return;
+                            }
                             if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                               e.preventDefault();
                               e.nativeEvent?.stopImmediatePropagation?.();
+                              inlineTranslit.clearSuggestions();
                               commitOrDiscardDraft();
                               return;
                             }
                             if (e.key === 'Escape') {
                               e.preventDefault();
                               e.nativeEvent?.stopImmediatePropagation?.();
+                              inlineTranslit.clearSuggestions();
                               discardDraft();
                               return;
                             }
@@ -11970,7 +13017,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                           style={{
                             width: '100%',
                             minHeight: '100%',
-                            fontFamily: activeTextDraft.fontFamily,
+                            fontFamily: activeTextDraft.fontFamily ? `"${activeTextDraft.fontFamily}", "Noto Sans Devanagari", "Noto Sans Gurmukhi", sans-serif` : 'sans-serif',
                             fontSize: `${activeTextDraft.fontSize}px`,
                             fontWeight: activeTextDraft.fontWeight,
                             fontStyle: activeTextDraft.fontStyle,
@@ -11994,7 +13041,18 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                             caretColor: activeTextDraft.color || '#000000',
                           }}
                         />
+                        )}
                       </div>
+                    )}
+
+                    {(editingTextLayerId || activeTextDraft) && (
+                      <TransliterationPopup
+                        suggestions={inlineTranslit.suggestions}
+                        activeIndex={inlineTranslit.activeIndex}
+                        anchorRect={inlineTranslit.anchorRect}
+                        inputLanguage={inputLanguage}
+                        onSelectSuggestion={(val) => inlineTranslit.commitSuggestion(val, false)}
+                      />
                     )}
 
                     {/* Live Text Frame Dragging Preview */}
@@ -12163,8 +13221,6 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                                 const a = (i * Math.PI) / 3 - Math.PI / 2;
                                 return `${drawingShapePreview.width / 2 + (drawingShapePreview.width / 2) * Math.cos(a)},${drawingShapePreview.height / 2 + (drawingShapePreview.height / 2) * Math.sin(a)}`;
                               }).join(' ')}
-                              fill={drawingShapePreview.fillColor === 'transparent' ? 'none' : drawingShapePreview.fillColor}
-                              stroke={drawingShapePreview.strokeColor}
                               strokeWidth={drawingShapePreview.strokeWidth}
                               strokeLinejoin="round"
                             />
@@ -13036,6 +14092,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
               textSettings={textSettings}
               onUpdateTextSettings={handleUpdateTextSettings}
               onApplyTextPreset={handleApplyTextPreset}
+              inputLanguage={inputLanguage}
+              onInputLanguageChange={handleChangeInputLanguage}
               brushSize={brushSize}
               onBrushSizeChange={setBrushSize}
               brushHardness={brushHardness}

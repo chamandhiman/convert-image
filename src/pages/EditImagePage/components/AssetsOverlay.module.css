@@ -855,6 +855,13 @@
 }
 
 @media (max-width: 720px) {
+  .overlayModal {
+    width: 100vw;
+    max-width: 100vw;
+    height: 92dvh;
+    max-height: 92dvh;
+    border-radius: 14px 14px 0 0;
+  }
   .sidebar {
     display: none;
   }

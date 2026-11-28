@@ -15,7 +15,6 @@ import {
   Eraser,
   Paintbrush,
   PaintBucket,
-  PenTool,
   Type,
   Hand,
   ZoomIn,
@@ -56,6 +55,53 @@ export const MarqueeRectIcon = ({ size = 18, className, ...props }) => (
       strokeLinecap="round"
       strokeLinejoin="round"
     />
+  </svg>
+);
+
+export const MarqueeEllipseIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <ellipse cx="12" cy="12" rx="8.5" ry="6.5" stroke="currentColor" strokeWidth="1.6" strokeDasharray="3 2" strokeLinecap="round" />
+  </svg>
+);
+
+export const LassoIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <ellipse cx="12" cy="10" rx="8" ry="5.5" stroke="currentColor" strokeWidth="1.6" />
+    <circle cx="8" cy="15" r="1.4" fill="currentColor" />
+    <path d="M8 15.5 C8 18.2, 10.8 19, 9.2 21.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
+
+export const PolygonalLassoIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <polygon points="4,10 10,4 19,7 16,13 20,16 11,16 7,14" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+    <circle cx="7.5" cy="14.5" r="1.3" fill="currentColor" />
+    <path d="M7.5 15.5 C7.5 18.2, 10.5 19, 9 21.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
+
+export const MagneticLassoIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <path d="M12 14.5 C7 14.5, 4 12, 4 9 C4 6, 7.5 4, 12 4 C16.5 4, 20 6, 20 9 C20 10.8, 18.8 12.2, 17 13" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    <circle cx="7.5" cy="13.8" r="1.2" fill="currentColor" />
+    <path d="M7.5 14.8 C7.5 17.5, 10 18.5, 8.8 20.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M14 14.5 V18 A2.5 2.5 0 0 0 19 18 V14.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    <path d="M14 15.5 H15.5 M17.5 15.5 H19" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
+
+export const MagicWandIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <path d="M4 20 L14.5 9.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    <path d="M16 4 V7.5 M16 11.5 V14 M11 9 H13.5 M18.5 9 H21 M12.8 5.8 L14.5 7.5 M17.5 10.5 L19.2 12.2 M19.2 5.8 L17.5 7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+export const ObjectSelectionIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <rect x="3.5" y="3.5" width="17" height="17" rx="1.5" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2" />
+    <circle cx="11" cy="10" r="2.6" stroke="currentColor" strokeWidth="1.5" />
+    <path d="M7 16.5 C7.5 14, 14.5 14, 15 16.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
   </svg>
 );
 
@@ -114,69 +160,95 @@ export const PathSelectionIcon = ({ size = 18, className, ...props }) => (
   </svg>
 );
 
-export const AddAnchorIcon = ({ size = 18, className, ...props }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    {...props}
-  >
+const PenNibBody = ({ shiftX = 0, shiftY = 0 }) => (
+  <g transform={shiftX || shiftY ? `translate(${shiftX}, ${shiftY})` : undefined}>
     <path
-      d="M12 2L4 18h16L12 2z"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinejoin="round"
+      fill="currentColor"
+      fillRule="evenodd"
+      d="M19.5 4.2 L10.2 7.4 L7.8 14.3 L9.7 16.2 L16.6 13.8 Z M12.4 11.6 m-1.35 0 a1.35 1.35 0 1 0 2.7 0 a1.35 1.35 0 1 0 -2.7 0 M18.9 4.8 L13.4 11.1 L12.7 10.4 Z"
     />
-    <line x1="12" y1="2" x2="12" y2="10" stroke="currentColor" strokeWidth="1.4" />
-    <circle cx="12" cy="10" r="1.2" fill="currentColor" />
-    <path d="M18 14v6m-3-3h6" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" />
+    <path d="M4.6 17.6 L7.6 14.6 L9.4 16.4 L6.4 19.4 Z" fill="currentColor" />
+  </g>
+);
+
+export const PenNibIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <PenNibBody />
+  </svg>
+);
+
+export const FreeformPenIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <PenNibBody shiftX={0.5} shiftY={-1.5} />
+    <path
+      d="M3.5 19.5 C7.5 17, 10.5 21, 14.5 18.5 C17 17, 19 17.5, 21 16"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+export const CurvaturePenIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <PenNibBody shiftX={-0.5} shiftY={-1.5} />
+    <path d="M4 19.5 Q12.5 20.5, 19.5 13.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    <circle cx="17.5" cy="15.5" r="1.8" fill="currentColor" />
+  </svg>
+);
+
+export const AddAnchorIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <PenNibBody shiftX={1.5} shiftY={1.5} />
+    <path d="M5 2.5 V8.5 M2 5.5 H8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" />
   </svg>
 );
 
 export const DeleteAnchorIcon = ({ size = 18, className, ...props }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    {...props}
-  >
-    <path
-      d="M12 2L4 18h16L12 2z"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinejoin="round"
-    />
-    <line x1="12" y1="2" x2="12" y2="10" stroke="currentColor" strokeWidth="1.4" />
-    <circle cx="12" cy="10" r="1.2" fill="currentColor" />
-    <path d="M15 17h6" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" />
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <PenNibBody shiftX={1.5} shiftY={1.5} />
+    <path d="M2 5.5 H8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" />
   </svg>
 );
 
 export const ConvertPointIcon = ({ size = 18, className, ...props }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    {...props}
-  >
-    <path
-      d="M4 19L12 5l8 14"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <PenNibBody shiftX={1.5} shiftY={1.5} />
+    <path d="M2.5 8 L5.2 3 L8 8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+export const VerticalTypeIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <path d="M5 5 H15 M10 5 V18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    <path d="M19 6 V17 M16.5 14.5 L19 17.5 L21.5 14.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+export const TypeOnPathIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <path d="M7 5 H16 M11.5 5 V14" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+    <path d="M3.5 19 Q12 13, 20.5 19" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+  </svg>
+);
+
+export const TextInShapeIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.6" strokeDasharray="3 2" />
+    <path d="M8.5 8.5 H15.5 M12 8.5 V16" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+  </svg>
+);
+
+export const TypeMaskHIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <path d="M6 6 H18 M12 6 V18" stroke="currentColor" strokeWidth="2" strokeDasharray="2.2 2" strokeLinecap="round" />
+  </svg>
+);
+
+export const TypeMaskVIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <path d="M5 5 H15 M10 5 V18" stroke="currentColor" strokeWidth="2" strokeDasharray="2.2 2" strokeLinecap="round" />
+    <path d="M19 6 V17 M16.5 14.5 L19 17.5 L21.5 14.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
@@ -194,6 +266,8 @@ export function LeftToolPanel({
   onToggleAssets,
 }) {
   const [openFlyoutSlot, setOpenFlyoutSlot] = useState(null);
+  const [selectedSlotTools, setSelectedSlotTools] = useState({});
+  const [prevActiveTool, setPrevActiveTool] = useState(activeTool);
   const panelRef = useRef(null);
   const fgInputRef = useRef(null);
   const bgInputRef = useRef(null);
@@ -244,6 +318,15 @@ export function LeftToolPanel({
     }
     setOpenFlyoutSlot(null);
     if (!hasImage && toolId !== 'move') return;
+
+    const ownerSlot = TOOL_SLOTS.flatMap((g) => g.slots).find((slot) =>
+      slot.tools.some((t) => t.id === toolId)
+    );
+    if (ownerSlot) {
+      setSelectedSlotTools((prev) =>
+        prev[ownerSlot.id] === toolId ? prev : { ...prev, [ownerSlot.id]: toolId }
+      );
+    }
 
     if (toolId === 'eyedropper') {
       handleEyedropper();
@@ -297,21 +380,19 @@ export function LeftToolPanel({
           id: 'slot-marquee',
           defaultTool: 'marquee-rect',
           tools: [
-            { id: 'marquee-rect', label: 'Rectangular Marquee', shortcut: 'M', icon: MarqueeRectIcon },
-            { id: 'marquee-ellipse', label: 'Elliptical Marquee', shortcut: 'Shift+M', icon: Circle },
-            { id: 'single-row-marquee', label: 'Single Row Marquee', shortcut: '', icon: Rows },
-            { id: 'single-column-marquee', label: 'Single Column Marquee', shortcut: '', icon: Columns },
+            { id: 'marquee-rect', label: 'Rectangular Marquee Tool', shortcut: 'M', icon: MarqueeRectIcon },
+            { id: 'marquee-ellipse', label: 'Elliptical Marquee Tool', shortcut: 'M', icon: MarqueeEllipseIcon },
           ],
         },
         {
           id: 'slot-lasso',
           defaultTool: 'lasso',
           tools: [
-            { id: 'lasso', label: 'Lasso Tool', shortcut: 'L', icon: Scissors },
-            { id: 'polygonal-lasso', label: 'Polygonal Lasso', shortcut: 'L', icon: Scissors },
-            { id: 'magnetic-lasso', label: 'Magnetic Lasso', shortcut: 'L', icon: Spline },
-            { id: 'magic-wand', label: 'Magic Wand Tool', shortcut: 'W', icon: Wand2 },
-            { id: 'object-selection', label: 'Object Selection Tool', shortcut: 'W', icon: Sparkles },
+            { id: 'lasso', label: 'Lasso Tool', shortcut: 'L', icon: LassoIcon },
+            { id: 'polygonal-lasso', label: 'Polygonal Lasso Tool', shortcut: 'L', icon: PolygonalLassoIcon },
+            { id: 'magnetic-lasso', label: 'Magnetic Lasso Tool', shortcut: 'L', icon: MagneticLassoIcon },
+            { id: 'magic-wand', label: 'Magic Wand Tool', shortcut: 'W', icon: MagicWandIcon },
+            { id: 'object-selection', label: 'Object Selection Tool', shortcut: 'W', icon: ObjectSelectionIcon },
           ],
         },
       ],
@@ -385,12 +466,12 @@ export function LeftToolPanel({
           id: 'slot-pen',
           defaultTool: 'pen',
           tools: [
-            { id: 'pen', label: 'Pen Tool', shortcut: 'P', icon: PenTool },
-            { id: 'freeform-pen', label: 'Freeform Pen Tool', shortcut: 'P', icon: Spline },
-            { id: 'curvature-pen', label: 'Curvature Pen Tool', shortcut: 'P', icon: PenTool },
-            { id: 'add-anchor-point', label: 'Add Anchor Point Tool', shortcut: 'P', icon: AddAnchorIcon },
-            { id: 'delete-anchor-point', label: 'Delete Anchor Point Tool', shortcut: 'P', icon: DeleteAnchorIcon },
-            { id: 'convert-point', label: 'Convert Point Tool', shortcut: 'P', icon: ConvertPointIcon },
+            { id: 'pen', label: 'Pen Tool', shortcut: 'P', icon: PenNibIcon },
+            { id: 'freeform-pen', label: 'Freeform Pen Tool', shortcut: '', icon: FreeformPenIcon },
+            { id: 'curvature-pen', label: 'Curvature Pen Tool', shortcut: '', icon: CurvaturePenIcon },
+            { id: 'add-anchor-point', label: 'Add Anchor Point Tool', shortcut: '', icon: AddAnchorIcon },
+            { id: 'delete-anchor-point', label: 'Delete Anchor Point Tool', shortcut: '', icon: DeleteAnchorIcon },
+            { id: 'convert-point', label: 'Convert Point Tool', shortcut: '', icon: ConvertPointIcon },
           ],
         },
         {
@@ -420,7 +501,11 @@ export function LeftToolPanel({
           defaultTool: 'text',
           tools: [
             { id: 'text', label: 'Horizontal Type Tool', shortcut: 'T', icon: Type },
-            { id: 'text-vertical', label: 'Vertical Type Tool', shortcut: 'T', icon: Type },
+            { id: 'text-vertical', label: 'Vertical Type Tool', shortcut: 'T', icon: VerticalTypeIcon },
+            { id: 'text-on-path', label: 'Type on a Path Tool', shortcut: '', icon: TypeOnPathIcon },
+            { id: 'text-in-shape', label: 'Text Inside Shape Tool', shortcut: '', icon: TextInShapeIcon },
+            { id: 'text-mask-h', label: 'Horizontal Type Mask Tool', shortcut: '', icon: TypeMaskHIcon },
+            { id: 'text-mask-v', label: 'Vertical Type Mask Tool', shortcut: '', icon: TypeMaskVIcon },
           ],
         },
         {
@@ -434,6 +519,19 @@ export function LeftToolPanel({
       ],
     },
   ];
+
+  // Sync remembered slot tool whenever activeTool changes externally (e.g. keyboard shortcut)
+  if (activeTool !== prevActiveTool) {
+    setPrevActiveTool(activeTool);
+    if (activeTool) {
+      const ownerSlot = TOOL_SLOTS.flatMap((g) => g.slots).find((slot) =>
+        slot.tools.some((t) => t.id === activeTool)
+      );
+      if (ownerSlot && selectedSlotTools[ownerSlot.id] !== activeTool) {
+        setSelectedSlotTools((prev) => ({ ...prev, [ownerSlot.id]: activeTool }));
+      }
+    }
+  }
 
   return (
     <aside
@@ -451,8 +549,9 @@ export function LeftToolPanel({
             {group.slots.map((slot) => {
               // Find if activeTool is one of this slot's tools
               const activeSubTool = slot.tools.find((t) => t.id === activeTool);
-              // Representative tool for the slot icon: active subtool or first tool
-              const currentTool = activeSubTool || slot.tools[0];
+              const rememberedSubTool = slot.tools.find((t) => t.id === selectedSlotTools[slot.id]);
+              // Representative tool for the slot icon: active subtool, last selected subtool, or first tool
+              const currentTool = activeSubTool || rememberedSubTool || slot.tools[0];
               const Icon = currentTool.icon;
               const isSlotActive = Boolean(activeSubTool);
               const hasMultipleTools = slot.tools.length > 1;

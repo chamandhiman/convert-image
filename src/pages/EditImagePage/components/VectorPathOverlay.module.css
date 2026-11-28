@@ -63,6 +63,8 @@
   stroke-width: 1.5;
   cursor: inherit;
   pointer-events: all;
+  transform-box: fill-box;
+  transform-origin: center;
   transition: transform 0.1s ease, fill 0.1s ease;
 }
 
@@ -108,6 +110,8 @@
   stroke-width: 2;
   cursor: grab;
   pointer-events: all;
+  transform-box: fill-box;
+  transform-origin: center;
   transition: transform 0.1s ease;
 }
 

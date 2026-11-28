@@ -44,6 +44,10 @@ import styles from './PropertiesPanel.module.css';
 import { convertShapeLayerToVectorPoints, generateSvgPath } from '../utils/vectorPathUtils';
 
 import { ALL_FONT_NAMES, loadGoogleFont } from '../utils/googleFonts';
+import { useTransliterationInput } from '../hooks/useTransliterationInput';
+import { TransliterationPopup } from './TransliterationPopup';
+import { InputLanguageSelect } from './InputLanguageSelect';
+import { isRtlLanguage } from '../utils/transliterationEngine';
 
 const FONT_FAMILIES = ALL_FONT_NAMES;
 
@@ -343,6 +347,7 @@ export function PropertiesPanel({
   selectedLayer,
   selectedLayerId,
   onUpdateLayer,
+  onOpenWarpText,
   onDeleteLayer,
   onDuplicateLayer,
   // Resize Props
@@ -404,6 +409,8 @@ export function PropertiesPanel({
   _backgroundColor = '#FFFFFF',
   _onBackgroundColorChange,
   layers = [],
+  inputLanguage = 'en',
+  onInputLanguageChange,
 }) {
   const [effectsOpen, setEffectsOpen] = useState(true);
   const [selectedScalePreset, setSelectedScalePreset] = useState(100);
@@ -412,6 +419,16 @@ export function PropertiesPanel({
   const textStrokeColorInputRef = useRef(null);
   const shapeFillInputRef = useRef(null);
   const shapeStrokeInputRef = useRef(null);
+  const propTextAreaRef = useRef(null);
+  const propTranslit = useTransliterationInput({
+    inputLanguage,
+    inputRef: propTextAreaRef,
+    onCommitText: (val) => {
+      if (selectedLayer?.id) {
+        onUpdateLayer?.(selectedLayer.id, { text: val }, true);
+      }
+    },
+  });
   const brushColorInputRef = useRef(null);
   const defaultTextColorInputRef = useRef(null);
   const defaultShapeFillRef = useRef(null);
@@ -434,13 +451,13 @@ export function PropertiesPanel({
   // Single source of truth for tool state
   const effectiveTool = activeTool || (
     activeTab === 'crop' ? 'crop' :
-    activeTab === 'resize' ? 'resize' :
-    activeTab === 'rotate' ? 'rotate' :
-    activeTab === 'canvas' ? 'canvas' :
-    activeTab === 'erase' ? 'eraser' :
-    activeTab === 'brush' ? 'brush' :
-    activeTab === 'shapes' ? 'rect' :
-    activeTab === 'text' ? 'text' : 'move'
+      activeTab === 'resize' ? 'resize' :
+        activeTab === 'rotate' ? 'rotate' :
+          activeTab === 'canvas' ? 'canvas' :
+            activeTab === 'erase' ? 'eraser' :
+              activeTab === 'brush' ? 'brush' :
+                activeTab === 'shapes' ? 'rect' :
+                  activeTab === 'text' ? 'text' : 'move'
   );
 
   const isShapeToolActive = ['rect', 'circle', 'ellipse', 'triangle', 'line', 'star', 'shapes'].includes(effectiveTool);
@@ -450,286 +467,286 @@ export function PropertiesPanel({
   // 1. RENDER: CROP TOOL
   // ---------------------------------------------------------------------------
   const renderCropSection = () => (
-            <div className={styles.sectionScroll}>
-          <div className={styles.panelTitleRow}>
-            <h2 className={styles.panelHeading} data-panel-heading="true">Crop Composition</h2>
-          </div>
+    <div className={styles.sectionScroll}>
+      <div className={styles.panelTitleRow}>
+        <h2 className={styles.panelHeading} data-panel-heading="true">Crop Composition</h2>
+      </div>
 
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>Aspect Ratio Presets</label>
-            <div className={styles.cropPresetsGrid}>
-              {CROP_PRESETS.map((pr) => (
-                <button
-                  key={pr.id}
-                  type="button"
-                  data-crop-preset={pr.id}
-                  className={`${styles.cropPresetBtn} ${cropPreset === pr.id ? styles.cropPresetBtnActive : ''
-                    }`}
-                  onClick={() => onSelectCropPreset(pr.id)}
-                >
-                  {pr.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className={styles.infoBox}>
-            <span className={styles.infoLabel}>Selected Crop Area</span>
-            <strong className={styles.infoVal}>
-              {Math.round(cropBox.width)} × {Math.round(cropBox.height)} px
-            </strong>
-          </div>
-
-          <div className={styles.actionButtonGroup}>
+      <div className={styles.fieldGroup}>
+        <label className={styles.fieldLabel}>Aspect Ratio Presets</label>
+        <div className={styles.cropPresetsGrid}>
+          {CROP_PRESETS.map((pr) => (
             <button
+              key={pr.id}
               type="button"
-              data-apply-crop="true"
-              className={styles.primaryActionBtn}
-              onClick={onApplyCrop}
+              data-crop-preset={pr.id}
+              className={`${styles.cropPresetBtn} ${cropPreset === pr.id ? styles.cropPresetBtnActive : ''
+                }`}
+              onClick={() => onSelectCropPreset(pr.id)}
             >
-              <Check size={15} />
-              <span>Apply Crop</span>
+              {pr.label}
             </button>
-            <button
-              type="button"
-              data-cancel-crop="true"
-              className={styles.secondaryActionBtn}
-              onClick={onCancelCrop}
-            >
-              <X size={15} />
-              <span>Cancel</span>
-            </button>
-          </div>
+          ))}
         </div>
+      </div>
+
+      <div className={styles.infoBox}>
+        <span className={styles.infoLabel}>Selected Crop Area</span>
+        <strong className={styles.infoVal}>
+          {Math.round(cropBox.width)} × {Math.round(cropBox.height)} px
+        </strong>
+      </div>
+
+      <div className={styles.actionButtonGroup}>
+        <button
+          type="button"
+          data-apply-crop="true"
+          className={styles.primaryActionBtn}
+          onClick={onApplyCrop}
+        >
+          <Check size={15} />
+          <span>Apply Crop</span>
+        </button>
+        <button
+          type="button"
+          data-cancel-crop="true"
+          className={styles.secondaryActionBtn}
+          onClick={onCancelCrop}
+        >
+          <X size={15} />
+          <span>Cancel</span>
+        </button>
+      </div>
+    </div>
   );
 
   // ---------------------------------------------------------------------------
   // 2. RENDER: RESIZE TOOL
   // ---------------------------------------------------------------------------
   const renderResizeSection = () => (
-            <div className={styles.sectionScroll}>
-          <div className={styles.panelTitleRow}>
-            <h2 className={styles.panelHeading} data-panel-heading="true">Resize Dimensions</h2>
-          </div>
+    <div className={styles.sectionScroll}>
+      <div className={styles.panelTitleRow}>
+        <h2 className={styles.panelHeading} data-panel-heading="true">Resize Dimensions</h2>
+      </div>
 
-          <div className={styles.gridTwoCols}>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Width (px)</label>
-              <input
-                type="number"
-                min="1"
-                value={resizeWidth}
-                onChange={onResizeWidthChange}
-                className={styles.numberInput}
-              />
-            </div>
-
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Height (px)</label>
-              <input
-                type="number"
-                min="1"
-                value={resizeHeight}
-                onChange={onResizeHeightChange}
-                className={styles.numberInput}
-              />
-            </div>
-          </div>
-
-          <div className={styles.toggleRowBetween}>
-            <div className={styles.toggleLeftGroup}>
-              <span className={styles.lockIconBox}>
-                {lockAspectRatio ? <Lock size={13} /> : <Unlock size={13} />}
-              </span>
-              <span className={styles.toggleText}>Maintain Aspect Ratio</span>
-            </div>
-            <label className={styles.toggleSwitch}>
-              <input
-                type="checkbox"
-                checked={lockAspectRatio}
-                onChange={onToggleLockAspect}
-              />
-              <span className={styles.sliderRound} />
-            </label>
-          </div>
-
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>Quick Scale</label>
-            <div className={styles.scalePresetRow}>
-              {[25, 50, 75, 100, 200].map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  className={`${styles.scalePresetBtn} ${selectedScalePreset === p ? styles.scalePresetBtnActive : ''
-                    }`}
-                  onClick={() => {
-                    setSelectedScalePreset(p);
-                    onScalePreset(p);
-                  }}
-                >
-                  {p}%
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <button type="button" className={styles.primaryActionBtn} onClick={onApplyResize}>
-            <Check size={15} />
-            <span>Apply Resize</span>
-          </button>
+      <div className={styles.gridTwoCols}>
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Width (px)</label>
+          <input
+            type="number"
+            min="1"
+            value={resizeWidth}
+            onChange={onResizeWidthChange}
+            className={styles.numberInput}
+          />
         </div>
+
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Height (px)</label>
+          <input
+            type="number"
+            min="1"
+            value={resizeHeight}
+            onChange={onResizeHeightChange}
+            className={styles.numberInput}
+          />
+        </div>
+      </div>
+
+      <div className={styles.toggleRowBetween}>
+        <div className={styles.toggleLeftGroup}>
+          <span className={styles.lockIconBox}>
+            {lockAspectRatio ? <Lock size={13} /> : <Unlock size={13} />}
+          </span>
+          <span className={styles.toggleText}>Maintain Aspect Ratio</span>
+        </div>
+        <label className={styles.toggleSwitch}>
+          <input
+            type="checkbox"
+            checked={lockAspectRatio}
+            onChange={onToggleLockAspect}
+          />
+          <span className={styles.sliderRound} />
+        </label>
+      </div>
+
+      <div className={styles.fieldGroup}>
+        <label className={styles.fieldLabel}>Quick Scale</label>
+        <div className={styles.scalePresetRow}>
+          {[25, 50, 75, 100, 200].map((p) => (
+            <button
+              key={p}
+              type="button"
+              className={`${styles.scalePresetBtn} ${selectedScalePreset === p ? styles.scalePresetBtnActive : ''
+                }`}
+              onClick={() => {
+                setSelectedScalePreset(p);
+                onScalePreset(p);
+              }}
+            >
+              {p}%
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <button type="button" className={styles.primaryActionBtn} onClick={onApplyResize}>
+        <Check size={15} />
+        <span>Apply Resize</span>
+      </button>
+    </div>
   );
 
   // ---------------------------------------------------------------------------
   // 3. RENDER: ROTATE TOOL
   // ---------------------------------------------------------------------------
   const renderRotateSection = () => (
-            <div className={styles.sectionScroll}>
-          <div className={styles.panelTitleRow}>
-            <h2 className={styles.panelHeading} data-panel-heading="true">Rotate & Flip</h2>
-          </div>
+    <div className={styles.sectionScroll}>
+      <div className={styles.panelTitleRow}>
+        <h2 className={styles.panelHeading} data-panel-heading="true">Rotate & Flip</h2>
+      </div>
 
-          <div className={styles.rotateActionsGrid}>
-            <button type="button" className={styles.rotateBtn} onClick={onRotateLeft90}>
-              <RotateCcw size={16} />
-              <span>90° Left</span>
-            </button>
-            <button type="button" className={styles.rotateBtn} onClick={onRotateRight90}>
-              <RotateCw size={16} />
-              <span>90° Right</span>
-            </button>
-            <button type="button" className={styles.rotateBtn} onClick={onRotate180}>
-              <span>180° Flip</span>
-            </button>
-            <button type="button" className={styles.rotateBtn} onClick={onResetRotation}>
-              <span>Reset 0°</span>
-            </button>
-          </div>
+      <div className={styles.rotateActionsGrid}>
+        <button type="button" className={styles.rotateBtn} onClick={onRotateLeft90}>
+          <RotateCcw size={16} />
+          <span>90° Left</span>
+        </button>
+        <button type="button" className={styles.rotateBtn} onClick={onRotateRight90}>
+          <RotateCw size={16} />
+          <span>90° Right</span>
+        </button>
+        <button type="button" className={styles.rotateBtn} onClick={onRotate180}>
+          <span>180° Flip</span>
+        </button>
+        <button type="button" className={styles.rotateBtn} onClick={onResetRotation}>
+          <span>Reset 0°</span>
+        </button>
+      </div>
 
-          <div className={styles.gridTwoCols}>
-            <button
-              type="button"
-              className={`${styles.flipBtn} ${flipH ? styles.flipBtnActive : ''}`}
-              onClick={onFlipH}
-            >
-              <FlipHorizontal size={16} />
-              <span>Flip Horizontal</span>
-            </button>
-            <button
-              type="button"
-              className={`${styles.flipBtn} ${flipV ? styles.flipBtnActive : ''}`}
-              onClick={onFlipV}
-            >
-              <FlipVertical size={16} />
-              <span>Flip Vertical</span>
-            </button>
-          </div>
+      <div className={styles.gridTwoCols}>
+        <button
+          type="button"
+          className={`${styles.flipBtn} ${flipH ? styles.flipBtnActive : ''}`}
+          onClick={onFlipH}
+        >
+          <FlipHorizontal size={16} />
+          <span>Flip Horizontal</span>
+        </button>
+        <button
+          type="button"
+          className={`${styles.flipBtn} ${flipV ? styles.flipBtnActive : ''}`}
+          onClick={onFlipV}
+        >
+          <FlipVertical size={16} />
+          <span>Flip Vertical</span>
+        </button>
+      </div>
 
-          <div className={styles.sliderFieldGroup}>
-            <div className={styles.sliderLabelRow}>
-              <label className={styles.fieldLabel}>Custom Angle</label>
-              <span className={styles.sliderValueBadge}>{rotateAngle}°</span>
-            </div>
-            <input
-              type="range"
-              min="-180"
-              max="180"
-              value={rotateAngle}
-              onChange={onAngleChange}
-              className={styles.rangeTrack}
-            />
-          </div>
-
-          <button type="button" className={styles.primaryActionBtn} onClick={onApplyRotate}>
-            <Check size={15} />
-            <span>Apply Rotation</span>
-          </button>
+      <div className={styles.sliderFieldGroup}>
+        <div className={styles.sliderLabelRow}>
+          <label className={styles.fieldLabel}>Custom Angle</label>
+          <span className={styles.sliderValueBadge}>{rotateAngle}°</span>
         </div>
+        <input
+          type="range"
+          min="-180"
+          max="180"
+          value={rotateAngle}
+          onChange={onAngleChange}
+          className={styles.rangeTrack}
+        />
+      </div>
+
+      <button type="button" className={styles.primaryActionBtn} onClick={onApplyRotate}>
+        <Check size={15} />
+        <span>Apply Rotation</span>
+      </button>
+    </div>
   );
 
   // ---------------------------------------------------------------------------
   // 4. RENDER: CANVAS EXPANSION TOOL
   // ---------------------------------------------------------------------------
   const renderCanvasSection = () => (
-            <div className={styles.sectionScroll}>
-          <div className={styles.panelTitleRow}>
-            <h2 className={styles.panelHeading} data-panel-heading="true">Canvas Expansion</h2>
-          </div>
+    <div className={styles.sectionScroll}>
+      <div className={styles.panelTitleRow}>
+        <h2 className={styles.panelHeading} data-panel-heading="true">Canvas Expansion</h2>
+      </div>
 
-          <div className={styles.gridTwoCols}>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Width (px)</label>
-              <input
-                type="number"
-                min="1"
-                value={canvasWidth}
-                onChange={onCanvasWidthChange}
-                className={styles.numberInput}
-              />
-            </div>
-
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Height (px)</label>
-              <input
-                type="number"
-                min="1"
-                value={canvasHeight}
-                onChange={onCanvasHeightChange}
-                className={styles.numberInput}
-              />
-            </div>
-          </div>
-
-          {/* Anchor Matrix */}
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>Anchor Position</label>
-            <div className={styles.anchorMatrix}>
-              {ANCHOR_POINTS.map((anc) => (
-                <button
-                  key={anc.id}
-                  type="button"
-                  className={`${styles.anchorCell} ${canvasAnchor === anc.id ? styles.anchorCellActive : ''
-                    }`}
-                  onClick={() => onCanvasAnchorChange(anc.id)}
-                >
-                  {anc.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Canvas Background Color */}
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>Background Color</label>
-            <select
-              value={canvasBgOption}
-              onChange={onCanvasBgOptionChange}
-              className={styles.selectDropdown}
-            >
-              <option value="transparent">Transparent Checkerboard</option>
-              <option value="#FFFFFF">Solid White</option>
-              <option value="#000000">Solid Black</option>
-              <option value="custom">Custom Color...</option>
-            </select>
-          </div>
-
-          {canvasBgOption === 'custom' && (
-            <div className={styles.propertyRow}>
-              <label className={styles.fieldLabel}>Pick Color</label>
-              <input
-                type="color"
-                value={canvasCustomColor}
-                onChange={onCanvasCustomColorChange}
-                className={styles.colorPickerInline}
-              />
-            </div>
-          )}
-
-          <button type="button" className={styles.primaryActionBtn} onClick={onApplyCanvas}>
-            <Check size={15} />
-            <span>Apply Canvas Size</span>
-          </button>
+      <div className={styles.gridTwoCols}>
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Width (px)</label>
+          <input
+            type="number"
+            min="1"
+            value={canvasWidth}
+            onChange={onCanvasWidthChange}
+            className={styles.numberInput}
+          />
         </div>
+
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Height (px)</label>
+          <input
+            type="number"
+            min="1"
+            value={canvasHeight}
+            onChange={onCanvasHeightChange}
+            className={styles.numberInput}
+          />
+        </div>
+      </div>
+
+      {/* Anchor Matrix */}
+      <div className={styles.fieldGroup}>
+        <label className={styles.fieldLabel}>Anchor Position</label>
+        <div className={styles.anchorMatrix}>
+          {ANCHOR_POINTS.map((anc) => (
+            <button
+              key={anc.id}
+              type="button"
+              className={`${styles.anchorCell} ${canvasAnchor === anc.id ? styles.anchorCellActive : ''
+                }`}
+              onClick={() => onCanvasAnchorChange(anc.id)}
+            >
+              {anc.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Canvas Background Color */}
+      <div className={styles.fieldGroup}>
+        <label className={styles.fieldLabel}>Background Color</label>
+        <select
+          value={canvasBgOption}
+          onChange={onCanvasBgOptionChange}
+          className={styles.selectDropdown}
+        >
+          <option value="transparent">Transparent Checkerboard</option>
+          <option value="#FFFFFF">Solid White</option>
+          <option value="#000000">Solid Black</option>
+          <option value="custom">Custom Color...</option>
+        </select>
+      </div>
+
+      {canvasBgOption === 'custom' && (
+        <div className={styles.propertyRow}>
+          <label className={styles.fieldLabel}>Pick Color</label>
+          <input
+            type="color"
+            value={canvasCustomColor}
+            onChange={onCanvasCustomColorChange}
+            className={styles.colorPickerInline}
+          />
+        </div>
+      )}
+
+      <button type="button" className={styles.primaryActionBtn} onClick={onApplyCanvas}>
+        <Check size={15} />
+        <span>Apply Canvas Size</span>
+      </button>
+    </div>
   );
 
   // ---------------------------------------------------------------------------
@@ -1264,1323 +1281,1590 @@ export function PropertiesPanel({
   // 9. RENDER: SELECTED TEXT LAYER PROPERTIES
   // ---------------------------------------------------------------------------
   const renderTextLayerSection = () => (
-            <div className={styles.sectionScroll}>
-          <div className={styles.panelTitleRow}>
-            <h2 className={styles.panelHeading} data-panel-heading="true">Text Properties</h2>
-            <div className={styles.panelActionBtns}>
-              {onDuplicateLayer && (
-                <button
-                  type="button"
-                  className={styles.iconActionBtn}
-                  onClick={() => onDuplicateLayer(selectedLayer.id)}
-                  title="Duplicate Text Layer"
-                >
-                  <Copy size={14} />
-                </button>
-              )}
-              {onDeleteLayer && (
-                <button
-                  type="button"
-                  className={`${styles.iconActionBtn} ${styles.dangerActionBtn}`}
-                  onClick={() => onDeleteLayer(selectedLayer.id)}
-                  title="Delete Text Layer"
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
-            </div>
-          </div>
+    <div className={styles.sectionScroll}>
+      <div className={styles.panelTitleRow}>
+        <h2 className={styles.panelHeading} data-panel-heading="true">Text Properties</h2>
+        <div className={styles.panelActionBtns}>
+          {onDuplicateLayer && (
+            <button
+              type="button"
+              className={styles.iconActionBtn}
+              onClick={() => onDuplicateLayer(selectedLayer.id)}
+              title="Duplicate Text Layer"
+            >
+              <Copy size={14} />
+            </button>
+          )}
+          {onDeleteLayer && (
+            <button
+              type="button"
+              className={`${styles.iconActionBtn} ${styles.dangerActionBtn}`}
+              onClick={() => onDeleteLayer(selectedLayer.id)}
+              title="Delete Text Layer"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
+        </div>
+      </div>
 
-          {/* Text Content Input */}
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>Text Content</label>
-            <textarea
-              value={selectedLayer.text || ''}
-              onChange={(e) => onUpdateLayer(selectedLayer.id, { text: e.target.value }, true)}
-              className={styles.textContentArea}
-              placeholder="Type your text here..."
-              rows={2}
+      {/* Input Language Selector */}
+      <div className={styles.fieldGroup}>
+        <label className={styles.fieldLabel}>Input Language</label>
+        <InputLanguageSelect
+          value={inputLanguage}
+          onChange={onInputLanguageChange}
+          dataTestId="properties-input-language"
+          compact={true}
+        />
+      </div>
+
+      {/* Text Content Input */}
+      <div className={styles.fieldGroup}>
+        <label className={styles.fieldLabel}>Text Content</label>
+        <textarea
+          ref={propTextAreaRef}
+          value={selectedLayer.text || ''}
+          dir={isRtlLanguage(inputLanguage) ? 'rtl' : 'ltr'}
+          onChange={propTranslit.handleChangeWithTransliteration}
+          onCompositionStart={propTranslit.handleCompositionStart}
+          onCompositionEnd={propTranslit.handleCompositionEnd}
+          onSelect={propTranslit.handleSelectOrClickCaret}
+          onKeyDown={(e) => {
+            if (propTranslit.handleKeyDownWithTransliteration(e)) return;
+          }}
+          className={styles.textContentArea}
+          placeholder="Type your text here..."
+          rows={2}
+        />
+        <TransliterationPopup
+          suggestions={propTranslit.suggestions}
+          activeIndex={propTranslit.activeIndex}
+          anchorRect={propTranslit.anchorRect}
+          inputLanguage={inputLanguage}
+          onSelectSuggestion={(val) => propTranslit.commitSuggestion(val, false)}
+        />
+      </div>
+
+      {/* Font Family & Weight Row */}
+      <div className={styles.gridTwoCols}>
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Font Family</label>
+          <select
+            value={selectedLayer.fontFamily || 'Poppins'}
+            onChange={(e) => {
+              onUpdateLayer(selectedLayer.id, { fontFamily: e.target.value }, true);
+              loadGoogleFont(e.target.value);
+            }}
+            className={styles.selectDropdown}
+          >
+            {FONT_FAMILIES.map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Weight</label>
+          <select
+            value={selectedLayer.fontWeight || 'bold'}
+            onChange={(e) => onUpdateLayer(selectedLayer.id, { fontWeight: e.target.value }, true)}
+            className={styles.selectDropdown}
+          >
+            {FONT_WEIGHTS.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Font Size Stepper & Format Buttons Row */}
+      <div className={styles.fieldGroup}>
+        <label className={styles.fieldLabel}>Font Size</label>
+        <div className={styles.fontSizeStepperContainer}>
+          <button
+            type="button"
+            className={styles.fontSizeStepBtn}
+            onClick={() => {
+              const curr = Number(selectedLayer.fontSize) || 32;
+              const step = curr > 32 ? 4 : 2;
+              const nextVal = Math.max(8, curr - step);
+              onUpdateLayer(selectedLayer.id, { fontSize: nextVal }, true);
+            }}
+            title="Decrease Font Size"
+          >
+            <Minus size={15} />
+          </button>
+
+          <div className={styles.fontSizeNumberWrap}>
+            <input
+              type="number"
+              min="8"
+              max="300"
+              value={selectedLayer.fontSize ?? 32}
+              onChange={(e) => {
+                const parsed = parseInt(e.target.value, 10);
+                if (!isNaN(parsed) && parsed > 0) {
+                  onUpdateLayer(
+                    selectedLayer.id,
+                    { fontSize: Math.min(300, Math.max(8, parsed)) },
+                    true
+                  );
+                }
+              }}
+              className={styles.fontSizeDirectInput}
             />
+            <span className={styles.fontSizePxSuffix}>px</span>
           </div>
 
-          {/* Font Family & Weight Row */}
-          <div className={styles.gridTwoCols}>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Font Family</label>
-              <select
-                value={selectedLayer.fontFamily || 'Poppins'}
+          <button
+            type="button"
+            className={styles.fontSizeStepBtn}
+            onClick={() => {
+              const curr = Number(selectedLayer.fontSize) || 32;
+              const step = curr >= 32 ? 4 : 2;
+              const nextVal = Math.min(300, curr + step);
+              onUpdateLayer(selectedLayer.id, { fontSize: nextVal }, true);
+            }}
+            title="Increase Font Size"
+          >
+            <Plus size={15} />
+          </button>
+        </div>
+
+        {/* Quick Size Presets */}
+        <div className={styles.quickSizesRow}>
+          {[14, 18, 24, 30, 36, 48, 64, 72].map((sz) => {
+            const currentFontSize = Number(selectedLayer.fontSize) || 32;
+            const isSelected = currentFontSize === sz;
+            return (
+              <button
+                key={sz}
+                type="button"
+                data-font-size-pill={sz}
+                data-active={isSelected ? 'true' : 'false'}
+                className={`${styles.quickSizePill} ${isSelected ? styles.quickSizePillActive : ''
+                  }`}
+                onClick={() => onUpdateLayer(selectedLayer.id, { fontSize: sz }, true)}
+              >
+                {sz}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Style & Align Row */}
+      <div className={styles.formatAndAlignRow}>
+        {/* B, I, U Buttons */}
+        <div className={styles.fieldSubRow}>
+          <label className={styles.fieldLabel}>Style</label>
+          <div className={styles.formatButtonGroup}>
+            <button
+              type="button"
+              className={`${styles.formatBtn} ${selectedLayer.fontWeight === 'bold' || selectedLayer.fontWeight === '800'
+                ? styles.formatBtnActive
+                : ''
+                }`}
+              onClick={() =>
+                onUpdateLayer(
+                  selectedLayer.id,
+                  {
+                    fontWeight:
+                      selectedLayer.fontWeight === 'bold' || selectedLayer.fontWeight === '800'
+                        ? 'normal'
+                        : 'bold',
+                  },
+                  true
+                )
+              }
+              title="Bold"
+            >
+              <Bold size={13} />
+            </button>
+
+            <button
+              type="button"
+              className={`${styles.formatBtn} ${selectedLayer.fontStyle === 'italic' ? styles.formatBtnActive : ''
+                }`}
+              onClick={() =>
+                onUpdateLayer(
+                  selectedLayer.id,
+                  {
+                    fontStyle: selectedLayer.fontStyle === 'italic' ? 'normal' : 'italic',
+                  },
+                  true
+                )
+              }
+              title="Italic"
+            >
+              <Italic size={13} />
+            </button>
+
+            <button
+              type="button"
+              className={`${styles.formatBtn} ${selectedLayer.underline ? styles.formatBtnActive : ''
+                }`}
+              onClick={() =>
+                onUpdateLayer(selectedLayer.id, { underline: !selectedLayer.underline }, true)
+              }
+              title="Underline"
+            >
+              <Underline size={13} />
+            </button>
+          </div>
+        </div>
+
+        {/* Align Buttons */}
+        <div className={styles.fieldSubRow}>
+          <label className={styles.fieldLabel}>Align</label>
+          <div className={styles.alignGroup}>
+            <button
+              type="button"
+              data-align-btn="left"
+              data-active={(selectedLayer.align || 'left') === 'left' ? 'true' : 'false'}
+              className={`${styles.alignBtn} ${(selectedLayer.align || 'left') === 'left' ? styles.alignBtnActive : ''
+                }`}
+              onClick={() => onUpdateLayer(selectedLayer.id, { align: 'left' }, true)}
+              title="Align Left"
+            >
+              <AlignLeft size={14} />
+            </button>
+            <button
+              type="button"
+              data-align-btn="center"
+              data-active={(selectedLayer.align || 'left') === 'center' ? 'true' : 'false'}
+              className={`${styles.alignBtn} ${(selectedLayer.align || 'left') === 'center' ? styles.alignBtnActive : ''
+                }`}
+              onClick={() => onUpdateLayer(selectedLayer.id, { align: 'center' }, true)}
+              title="Align Center"
+            >
+              <AlignCenter size={14} />
+            </button>
+            <button
+              type="button"
+              data-align-btn="right"
+              data-active={(selectedLayer.align || 'left') === 'right' ? 'true' : 'false'}
+              className={`${styles.alignBtn} ${(selectedLayer.align || 'left') === 'right' ? styles.alignBtnActive : ''
+                }`}
+              onClick={() => onUpdateLayer(selectedLayer.id, { align: 'right' }, true)}
+              title="Align Right"
+            >
+              <AlignRight size={14} />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Text Box Dimensions & Auto-Wrap */}
+      <div className={styles.textBoxSectionCard}>
+        <div className={styles.labelWithActionRow}>
+          <label className={styles.fieldLabel} style={{ marginBottom: 0 }}>
+            Text Box & Wrapping
+          </label>
+          <button
+            type="button"
+            data-fit-text-btn="true"
+            className={styles.fitWidthLinkBtn}
+            onClick={() => {
+              const canvas = document.createElement('canvas');
+              const ctx = canvas.getContext('2d');
+              if (ctx) {
+                const fontStyle = selectedLayer.fontStyle === 'italic' ? 'italic' : 'normal';
+                const fontWeight = selectedLayer.fontWeight || 'bold';
+                const fontSize = selectedLayer.fontSize || 32;
+                const fontFamily = selectedLayer.fontFamily || 'Poppins';
+                ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px "${fontFamily}", sans-serif`;
+                if (selectedLayer.letterSpacing && ctx.letterSpacing !== undefined) {
+                  ctx.letterSpacing = `${selectedLayer.letterSpacing}px`;
+                }
+                const text = selectedLayer.text || selectedLayer.placeholder || 'Type your text here';
+                const lines = text.split('\n');
+                let maxLineWidth = 0;
+                for (const line of lines) {
+                  const metrics = ctx.measureText(line);
+                  if (metrics.width > maxLineWidth) {
+                    maxLineWidth = metrics.width;
+                  }
+                }
+                const fittedWidth = Math.max(60, Math.ceil(maxLineWidth + 16));
+                onUpdateLayer(selectedLayer.id, { width: fittedWidth, autoWidth: false }, true);
+              }
+            }}
+            title="Automatically calculate width to fit text without wrapping"
+          >
+            <FoldHorizontal size={13} style={{ marginRight: 4 }} />
+            Fit to Text
+          </button>
+        </div>
+
+        <div className={styles.dimensionRow}>
+          <div className={styles.dimensionCol}>
+            <span className={styles.subFieldLabel}>Width</span>
+            <div className={styles.inputWithUnitWrap}>
+              <input
+                type="number"
+                min="40"
+                max="3000"
+                data-text-width-input="true"
+                value={selectedLayer.width || 180}
                 onChange={(e) => {
-                  onUpdateLayer(selectedLayer.id, { fontFamily: e.target.value }, true);
-                  loadGoogleFont(e.target.value);
+                  const val = parseInt(e.target.value, 10);
+                  if (!isNaN(val) && val > 0) {
+                    onUpdateLayer(selectedLayer.id, { width: val, autoWidth: false }, true);
+                  }
                 }}
-                className={styles.selectDropdown}
-              >
-                {FONT_FAMILIES.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Weight</label>
-              <select
-                value={selectedLayer.fontWeight || 'bold'}
-                onChange={(e) => onUpdateLayer(selectedLayer.id, { fontWeight: e.target.value }, true)}
-                className={styles.selectDropdown}
-              >
-                {FONT_WEIGHTS.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.label}
-                  </option>
-                ))}
-              </select>
+                className={styles.numberInputWithSuffix}
+              />
+              <span className={styles.inputSuffixInside}>px</span>
             </div>
           </div>
 
-          {/* Font Size Stepper & Format Buttons Row */}
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>Font Size</label>
-            <div className={styles.fontSizeStepperContainer}>
-              <button
-                type="button"
-                className={styles.fontSizeStepBtn}
-                onClick={() => {
-                  const curr = Number(selectedLayer.fontSize) || 32;
-                  const step = curr > 32 ? 4 : 2;
-                  const nextVal = Math.max(8, curr - step);
-                  onUpdateLayer(selectedLayer.id, { fontSize: nextVal }, true);
-                }}
-                title="Decrease Font Size"
-              >
-                <Minus size={15} />
-              </button>
-
-              <div className={styles.fontSizeNumberWrap}>
-                <input
-                  type="number"
-                  min="8"
-                  max="300"
-                  value={selectedLayer.fontSize ?? 32}
-                  onChange={(e) => {
-                    const parsed = parseInt(e.target.value, 10);
-                    if (!isNaN(parsed) && parsed > 0) {
-                      onUpdateLayer(
-                        selectedLayer.id,
-                        { fontSize: Math.min(300, Math.max(8, parsed)) },
-                        true
-                      );
-                    }
-                  }}
-                  className={styles.fontSizeDirectInput}
-                />
-                <span className={styles.fontSizePxSuffix}>px</span>
-              </div>
-
-              <button
-                type="button"
-                className={styles.fontSizeStepBtn}
-                onClick={() => {
-                  const curr = Number(selectedLayer.fontSize) || 32;
-                  const step = curr >= 32 ? 4 : 2;
-                  const nextVal = Math.min(300, curr + step);
-                  onUpdateLayer(selectedLayer.id, { fontSize: nextVal }, true);
-                }}
-                title="Increase Font Size"
-              >
-                <Plus size={15} />
-              </button>
-            </div>
-
-            {/* Quick Size Presets */}
-            <div className={styles.quickSizesRow}>
-              {[14, 18, 24, 30, 36, 48, 64, 72].map((sz) => {
-                const currentFontSize = Number(selectedLayer.fontSize) || 32;
-                const isSelected = currentFontSize === sz;
-                return (
-                  <button
-                    key={sz}
-                    type="button"
-                    data-font-size-pill={sz}
-                    data-active={isSelected ? 'true' : 'false'}
-                    className={`${styles.quickSizePill} ${isSelected ? styles.quickSizePillActive : ''
-                      }`}
-                    onClick={() => onUpdateLayer(selectedLayer.id, { fontSize: sz }, true)}
-                  >
-                    {sz}
-                  </button>
-                );
-              })}
+          <div className={styles.dimensionCol}>
+            <span className={styles.subFieldLabel}>Height (Auto)</span>
+            <div className={styles.inputWithUnitWrap}>
+              <input
+                type="text"
+                readOnly
+                data-text-height-display="true"
+                value={`${selectedLayer.height || 44} px`}
+                className={`${styles.numberInputWithSuffix} ${styles.readOnlyInput}`}
+                title="Calculated automatically based on wrapped text lines"
+              />
             </div>
           </div>
+        </div>
 
-          {/* Style & Align Row */}
-          <div className={styles.formatAndAlignRow}>
-            {/* B, I, U Buttons */}
-            <div className={styles.fieldSubRow}>
-              <label className={styles.fieldLabel}>Style</label>
-              <div className={styles.formatButtonGroup}>
-                <button
-                  type="button"
-                  className={`${styles.formatBtn} ${selectedLayer.fontWeight === 'bold' || selectedLayer.fontWeight === '800'
-                    ? styles.formatBtnActive
-                    : ''
-                    }`}
-                  onClick={() =>
-                    onUpdateLayer(
-                      selectedLayer.id,
-                      {
-                        fontWeight:
-                          selectedLayer.fontWeight === 'bold' || selectedLayer.fontWeight === '800'
-                            ? 'normal'
-                            : 'bold',
-                      },
-                      true
-                    )
-                  }
-                  title="Bold"
-                >
-                  <Bold size={13} />
-                </button>
+        <div className={styles.autoWidthRow}>
+          <label className={styles.autoWidthLabel}>
+            <input
+              type="checkbox"
+              data-auto-width-checkbox="true"
+              checked={!!selectedLayer.autoWidth}
+              onChange={(e) => {
+                onUpdateLayer(selectedLayer.id, { autoWidth: e.target.checked }, true);
+              }}
+              className={styles.autoWidthCheckbox}
+            />
+            <span className={styles.autoWidthText}>Auto Width (expand as you type)</span>
+          </label>
+        </div>
+      </div>
 
-                <button
-                  type="button"
-                  className={`${styles.formatBtn} ${selectedLayer.fontStyle === 'italic' ? styles.formatBtnActive : ''
-                    }`}
-                  onClick={() =>
-                    onUpdateLayer(
-                      selectedLayer.id,
-                      {
-                        fontStyle: selectedLayer.fontStyle === 'italic' ? 'normal' : 'italic',
-                      },
-                      true
-                    )
-                  }
-                  title="Italic"
-                >
-                  <Italic size={13} />
-                </button>
+      {/* Advanced Character, Paragraph, Typography & Warp Controls */}
+      <div className={styles.textBoxSectionCard} data-testid="advanced-typography-section">
+        <div className={styles.labelWithActionRow}>
+          <label className={styles.fieldLabel} style={{ marginBottom: 0 }}>
+            Character &amp; Paragraph
+          </label>
+          <button
+            type="button"
+            className={styles.fitWidthLinkBtn}
+            onClick={() => onOpenWarpText?.(selectedLayer.id)}
+            data-testid="btn-panel-warp-text"
+          >
+            Warp: {selectedLayer.warp?.style && selectedLayer.warp.style !== 'none' ? selectedLayer.warp.style : 'None'}
+          </button>
+        </div>
 
-                <button
-                  type="button"
-                  className={`${styles.formatBtn} ${selectedLayer.underline ? styles.formatBtnActive : ''
-                    }`}
-                  onClick={() =>
-                    onUpdateLayer(selectedLayer.id, { underline: !selectedLayer.underline }, true)
-                  }
-                  title="Underline"
-                >
-                  <Underline size={13} />
-                </button>
-              </div>
-            </div>
-
-            {/* Align Buttons */}
-            <div className={styles.fieldSubRow}>
-              <label className={styles.fieldLabel}>Align</label>
-              <div className={styles.alignGroup}>
-                <button
-                  type="button"
-                  data-align-btn="left"
-                  data-active={(selectedLayer.align || 'left') === 'left' ? 'true' : 'false'}
-                  className={`${styles.alignBtn} ${(selectedLayer.align || 'left') === 'left' ? styles.alignBtnActive : ''
-                    }`}
-                  onClick={() => onUpdateLayer(selectedLayer.id, { align: 'left' }, true)}
-                  title="Align Left"
-                >
-                  <AlignLeft size={14} />
-                </button>
-                <button
-                  type="button"
-                  data-align-btn="center"
-                  data-active={(selectedLayer.align || 'left') === 'center' ? 'true' : 'false'}
-                  className={`${styles.alignBtn} ${(selectedLayer.align || 'left') === 'center' ? styles.alignBtnActive : ''
-                    }`}
-                  onClick={() => onUpdateLayer(selectedLayer.id, { align: 'center' }, true)}
-                  title="Align Center"
-                >
-                  <AlignCenter size={14} />
-                </button>
-                <button
-                  type="button"
-                  data-align-btn="right"
-                  data-active={(selectedLayer.align || 'left') === 'right' ? 'true' : 'false'}
-                  className={`${styles.alignBtn} ${(selectedLayer.align || 'left') === 'right' ? styles.alignBtnActive : ''
-                    }`}
-                  onClick={() => onUpdateLayer(selectedLayer.id, { align: 'right' }, true)}
-                  title="Align Right"
-                >
-                  <AlignRight size={14} />
-                </button>
-              </div>
+        <div className={styles.dimensionRow}>
+          <div className={styles.dimensionCol}>
+            <span className={styles.subFieldLabel}>Leading</span>
+            <div className={styles.inputWithUnitWrap}>
+              <input
+                type="number"
+                step="0.05"
+                min="0.6"
+                max="4"
+                value={selectedLayer.lineHeight ?? 1.2}
+                onChange={(e) => onUpdateLayer(selectedLayer.id, { lineHeight: parseFloat(e.target.value) || 1.2 }, true)}
+                className={styles.numberInputWithSuffix}
+                data-testid="input-text-leading"
+              />
             </div>
           </div>
-
-          {/* Text Box Dimensions & Auto-Wrap */}
-          <div className={styles.textBoxSectionCard}>
-            <div className={styles.labelWithActionRow}>
-              <label className={styles.fieldLabel} style={{ marginBottom: 0 }}>
-                Text Box & Wrapping
-              </label>
-              <button
-                type="button"
-                data-fit-text-btn="true"
-                className={styles.fitWidthLinkBtn}
-                onClick={() => {
-                  const canvas = document.createElement('canvas');
-                  const ctx = canvas.getContext('2d');
-                  if (ctx) {
-                    const fontStyle = selectedLayer.fontStyle === 'italic' ? 'italic' : 'normal';
-                    const fontWeight = selectedLayer.fontWeight || 'bold';
-                    const fontSize = selectedLayer.fontSize || 32;
-                    const fontFamily = selectedLayer.fontFamily || 'Poppins';
-                    ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px "${fontFamily}", sans-serif`;
-                    if (selectedLayer.letterSpacing && ctx.letterSpacing !== undefined) {
-                      ctx.letterSpacing = `${selectedLayer.letterSpacing}px`;
-                    }
-                    const text = selectedLayer.text || selectedLayer.placeholder || 'Type your text here';
-                    const lines = text.split('\n');
-                    let maxLineWidth = 0;
-                    for (const line of lines) {
-                      const metrics = ctx.measureText(line);
-                      if (metrics.width > maxLineWidth) {
-                        maxLineWidth = metrics.width;
-                      }
-                    }
-                    const fittedWidth = Math.max(60, Math.ceil(maxLineWidth + 16));
-                    onUpdateLayer(selectedLayer.id, { width: fittedWidth, autoWidth: false }, true);
-                  }
+          <div className={styles.dimensionCol}>
+            <span className={styles.subFieldLabel}>Tracking</span>
+            <div className={styles.inputWithUnitWrap}>
+              <input
+                type="number"
+                min="-50"
+                max="200"
+                value={selectedLayer.tracking ?? selectedLayer.letterSpacing ?? 0}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10) || 0;
+                  onUpdateLayer(selectedLayer.id, { tracking: val, letterSpacing: val }, true);
                 }}
-                title="Automatically calculate width to fit text without wrapping"
-              >
-                <FoldHorizontal size={13} style={{ marginRight: 4 }} />
-                Fit to Text
-              </button>
+                className={styles.numberInputWithSuffix}
+                data-testid="input-text-tracking"
+              />
+              <span className={styles.inputSuffixInside}>px</span>
             </div>
+          </div>
+        </div>
 
+        <div className={styles.dimensionRow}>
+          <div className={styles.dimensionCol}>
+            <span className={styles.subFieldLabel}>H Scale</span>
+            <div className={styles.inputWithUnitWrap}>
+              <input
+                type="number"
+                min="20"
+                max="300"
+                value={selectedLayer.horizontalScale ?? 100}
+                onChange={(e) => onUpdateLayer(selectedLayer.id, { horizontalScale: parseInt(e.target.value, 10) || 100 }, true)}
+                className={styles.numberInputWithSuffix}
+                data-testid="input-text-hscale"
+              />
+              <span className={styles.inputSuffixInside}>%</span>
+            </div>
+          </div>
+          <div className={styles.dimensionCol}>
+            <span className={styles.subFieldLabel}>V Scale</span>
+            <div className={styles.inputWithUnitWrap}>
+              <input
+                type="number"
+                min="20"
+                max="300"
+                value={selectedLayer.verticalScale ?? 100}
+                onChange={(e) => onUpdateLayer(selectedLayer.id, { verticalScale: parseInt(e.target.value, 10) || 100 }, true)}
+                className={styles.numberInputWithSuffix}
+                data-testid="input-text-vscale"
+              />
+              <span className={styles.inputSuffixInside}>%</span>
+            </div>
+          </div>
+        </div>
+
+        <div className={styles.dimensionRow}>
+          <div className={styles.dimensionCol}>
+            <span className={styles.subFieldLabel}>Baseline Shift</span>
+            <div className={styles.inputWithUnitWrap}>
+              <input
+                type="number"
+                min="-100"
+                max="100"
+                value={selectedLayer.baselineShift ?? 0}
+                onChange={(e) => onUpdateLayer(selectedLayer.id, { baselineShift: parseInt(e.target.value, 10) || 0 }, true)}
+                className={styles.numberInputWithSuffix}
+                data-testid="input-text-baseline"
+              />
+              <span className={styles.inputSuffixInside}>px</span>
+            </div>
+          </div>
+          <div className={styles.dimensionCol}>
+            <span className={styles.subFieldLabel}>Indent</span>
+            <div className={styles.inputWithUnitWrap}>
+              <input
+                type="number"
+                min="0"
+                max="200"
+                value={selectedLayer.indent ?? 0}
+                onChange={(e) => onUpdateLayer(selectedLayer.id, { indent: parseInt(e.target.value, 10) || 0 }, true)}
+                className={styles.numberInputWithSuffix}
+                data-testid="input-text-indent"
+              />
+              <span className={styles.inputSuffixInside}>px</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Advanced Typography Flags: TT, Tt, T¹, T₁, S̶ */}
+        <div className={styles.formatButtonGroup} style={{ marginTop: 6 }}>
+          <button
+            type="button"
+            className={`${styles.formatBtn} ${selectedLayer.allCaps ? styles.formatBtnActive : ''}`}
+            onClick={() => onUpdateLayer(selectedLayer.id, { allCaps: !selectedLayer.allCaps, smallCaps: false }, true)}
+            title="All Caps"
+            data-testid="btn-text-allcaps"
+          >
+            <span style={{ fontSize: 10, fontWeight: 700 }}>TT</span>
+          </button>
+          <button
+            type="button"
+            className={`${styles.formatBtn} ${selectedLayer.smallCaps ? styles.formatBtnActive : ''}`}
+            onClick={() => onUpdateLayer(selectedLayer.id, { smallCaps: !selectedLayer.smallCaps, allCaps: false }, true)}
+            title="Small Caps"
+            data-testid="btn-text-smallcaps"
+          >
+            <span style={{ fontSize: 10, fontWeight: 700 }}>Tt</span>
+          </button>
+          <button
+            type="button"
+            className={`${styles.formatBtn} ${selectedLayer.superscript ? styles.formatBtnActive : ''}`}
+            onClick={() => onUpdateLayer(selectedLayer.id, { superscript: !selectedLayer.superscript, subscript: false }, true)}
+            title="Superscript"
+            data-testid="btn-text-superscript"
+          >
+            <span style={{ fontSize: 10, fontWeight: 700 }}>X²</span>
+          </button>
+          <button
+            type="button"
+            className={`${styles.formatBtn} ${selectedLayer.subscript ? styles.formatBtnActive : ''}`}
+            onClick={() => onUpdateLayer(selectedLayer.id, { subscript: !selectedLayer.subscript, superscript: false }, true)}
+            title="Subscript"
+            data-testid="btn-text-subscript"
+          >
+            <span style={{ fontSize: 10, fontWeight: 700 }}>X₂</span>
+          </button>
+          <button
+            type="button"
+            className={`${styles.formatBtn} ${selectedLayer.strikethrough ? styles.formatBtnActive : ''}`}
+            onClick={() => onUpdateLayer(selectedLayer.id, { strikethrough: !selectedLayer.strikethrough }, true)}
+            title="Strikethrough"
+            data-testid="btn-text-strikethrough"
+          >
+            <span style={{ fontSize: 11, fontWeight: 700, textDecoration: 'line-through' }}>S</span>
+          </button>
+        </div>
+
+        {/* Path Text Controls (when textMode === 'path') */}
+        {selectedLayer.textMode === 'path' && (
+          <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid #3f3f46', display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <label className={styles.fieldLabel} style={{ marginBottom: 0 }}>Path Text Options</label>
             <div className={styles.dimensionRow}>
               <div className={styles.dimensionCol}>
-                <span className={styles.subFieldLabel}>Width</span>
-                <div className={styles.inputWithUnitWrap}>
-                  <input
-                    type="number"
-                    min="40"
-                    max="3000"
-                    data-text-width-input="true"
-                    value={selectedLayer.width || 180}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value, 10);
-                      if (!isNaN(val) && val > 0) {
-                        onUpdateLayer(selectedLayer.id, { width: val, autoWidth: false }, true);
-                      }
-                    }}
-                    className={styles.numberInputWithSuffix}
-                  />
-                  <span className={styles.inputSuffixInside}>px</span>
-                </div>
+                <span className={styles.subFieldLabel}>Start %</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="95"
+                  value={selectedLayer.pathStartOffset ?? 0}
+                  onChange={(e) => onUpdateLayer(selectedLayer.id, { pathStartOffset: Number(e.target.value) || 0 }, true)}
+                  className={styles.numberInputWithSuffix}
+                  data-testid="input-path-start"
+                />
               </div>
-
               <div className={styles.dimensionCol}>
-                <span className={styles.subFieldLabel}>Height (Auto)</span>
-                <div className={styles.inputWithUnitWrap}>
-                  <input
-                    type="text"
-                    readOnly
-                    data-text-height-display="true"
-                    value={`${selectedLayer.height || 44} px`}
-                    className={`${styles.numberInputWithSuffix} ${styles.readOnlyInput}`}
-                    title="Calculated automatically based on wrapped text lines"
-                  />
-                </div>
+                <span className={styles.subFieldLabel}>Path Shift</span>
+                <input
+                  type="number"
+                  min="-100"
+                  max="100"
+                  value={selectedLayer.pathBaselineShift ?? 0}
+                  onChange={(e) => onUpdateLayer(selectedLayer.id, { pathBaselineShift: Number(e.target.value) || 0 }, true)}
+                  className={styles.numberInputWithSuffix}
+                  data-testid="input-path-shift"
+                />
               </div>
             </div>
-
-            <div className={styles.autoWidthRow}>
-              <label className={styles.autoWidthLabel}>
-                <input
-                  type="checkbox"
-                  data-auto-width-checkbox="true"
-                  checked={!!selectedLayer.autoWidth}
-                  onChange={(e) => {
-                    onUpdateLayer(selectedLayer.id, { autoWidth: e.target.checked }, true);
-                  }}
-                  className={styles.autoWidthCheckbox}
-                />
-                <span className={styles.autoWidthText}>Auto Width (expand as you type)</span>
-              </label>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                className={`${styles.formatBtn} ${selectedLayer.flipSide ? styles.formatBtnActive : ''}`}
+                style={{ flex: 1, fontSize: 11 }}
+                onClick={() => onUpdateLayer(selectedLayer.id, { flipSide: !selectedLayer.flipSide }, true)}
+                data-testid="btn-path-flip"
+              >
+                Flip Side
+              </button>
+              <button
+                type="button"
+                className={`${styles.formatBtn} ${selectedLayer.reverseDirection ? styles.formatBtnActive : ''}`}
+                style={{ flex: 1, fontSize: 11 }}
+                onClick={() => onUpdateLayer(selectedLayer.id, { reverseDirection: !selectedLayer.reverseDirection }, true)}
+                data-testid="btn-path-reverse"
+              >
+                Reverse
+              </button>
             </div>
           </div>
+        )}
 
-          {/* Text Color Row */}
-          <div className={styles.propertyRow}>
-            <label className={styles.fieldLabel}>Text Color</label>
+        {/* Text Inside Shape Controls */}
+        {selectedLayer.textMode === 'shape' && (
+          <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid #3f3f46' }}>
+            <div className={styles.dimensionRow}>
+              <div className={styles.dimensionCol}>
+                <span className={styles.subFieldLabel}>Shape Padding</span>
+                <input
+                  type="number"
+                  min="4"
+                  max="80"
+                  value={selectedLayer.shapePadding ?? 14}
+                  onChange={(e) => onUpdateLayer(selectedLayer.id, { shapePadding: Number(e.target.value) || 14 }, true)}
+                  className={styles.numberInputWithSuffix}
+                  data-testid="input-shape-padding"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Text Color Row */}
+      <div className={styles.propertyRow}>
+        <label className={styles.fieldLabel}>Text Color</label>
+        <div
+          className={styles.colorPickerTrigger}
+          onClick={() => textColorInputRef.current?.click()}
+        >
+          <div
+            className={styles.colorSwatchPreview}
+            style={{ backgroundColor: selectedLayer.color || '#FFFFFF' }}
+          />
+          <span className={styles.colorHexCode}>
+            {(selectedLayer.color || '#FFFFFF').toUpperCase()}
+          </span>
+          <ChevronDown size={12} className={styles.dimChevron} />
+          <input
+            ref={textColorInputRef}
+            type="color"
+            value={selectedLayer.color || '#FFFFFF'}
+            onChange={(e) => onUpdateLayer(selectedLayer.id, { color: e.target.value }, true)}
+            className={styles.hiddenColorPicker}
+          />
+        </div>
+      </div>
+
+      {/* Background Color Row */}
+      <div className={styles.propertyRow}>
+        <div className={styles.fieldLabel}>
+          <span>Background</span>
+          <button
+            type="button"
+            className={styles.smallTransparentToggle}
+            onClick={() =>
+              onUpdateLayer(
+                selectedLayer.id,
+                {
+                  bgColor:
+                    !selectedLayer.bgColor || selectedLayer.bgColor === 'transparent'
+                      ? 'rgba(0,0,0,0.7)'
+                      : 'transparent',
+                },
+                true
+              )
+            }
+          >
+            {!selectedLayer.bgColor || selectedLayer.bgColor === 'transparent'
+              ? 'Add Fill'
+              : 'Clear'}
+          </button>
+        </div>
+        <div
+          className={styles.colorPickerTrigger}
+          onClick={() => textBgColorInputRef.current?.click()}
+        >
+          <div
+            className={`${styles.colorSwatchPreview} ${!selectedLayer.bgColor || selectedLayer.bgColor === 'transparent'
+              ? styles.checkerPattern
+              : ''
+              }`}
+            style={{
+              backgroundColor:
+                selectedLayer.bgColor && selectedLayer.bgColor !== 'transparent'
+                  ? selectedLayer.bgColor
+                  : 'transparent',
+            }}
+          />
+          <span className={styles.colorHexCode}>
+            {selectedLayer.bgColor && selectedLayer.bgColor !== 'transparent'
+              ? selectedLayer.bgColor.toUpperCase()
+              : 'Transparent'}
+          </span>
+          <ChevronDown size={12} className={styles.dimChevron} />
+          <input
+            ref={textBgColorInputRef}
+            type="color"
+            value={
+              selectedLayer.bgColor && selectedLayer.bgColor !== 'transparent'
+                ? selectedLayer.bgColor
+                : '#000000'
+            }
+            onChange={(e) => onUpdateLayer(selectedLayer.id, { bgColor: e.target.value }, true)}
+            className={styles.hiddenColorPicker}
+          />
+        </div>
+      </div>
+
+      {/* Stroke (Outline) Row */}
+      <div className={styles.propertyRow}>
+        <div className={styles.strokeLabelRow}>
+          <label className={styles.fieldLabel}>Stroke (Outline)</label>
+          <label className={styles.toggleSwitch}>
+            <input
+              type="checkbox"
+              checked={(selectedLayer.strokeWidth || 0) > 0}
+              onChange={(e) =>
+                onUpdateLayer(
+                  selectedLayer.id,
+                  {
+                    strokeWidth: e.target.checked ? 4 : 0,
+                    strokeColor: selectedLayer.strokeColor || '#FFD700',
+                  },
+                  true
+                )
+              }
+            />
+            <span className={styles.sliderRound} />
+          </label>
+        </div>
+
+        {(selectedLayer.strokeWidth || 0) > 0 && (
+          <div className={styles.strokeControlsInline}>
             <div
               className={styles.colorPickerTrigger}
-              onClick={() => textColorInputRef.current?.click()}
+              onClick={() => textStrokeColorInputRef.current?.click()}
             >
               <div
                 className={styles.colorSwatchPreview}
-                style={{ backgroundColor: selectedLayer.color || '#FFFFFF' }}
+                style={{ backgroundColor: selectedLayer.strokeColor || '#FFD700' }}
               />
               <span className={styles.colorHexCode}>
-                {(selectedLayer.color || '#FFFFFF').toUpperCase()}
+                {(selectedLayer.strokeColor || '#FFD700').toUpperCase()}
               </span>
-              <ChevronDown size={12} className={styles.dimChevron} />
               <input
-                ref={textColorInputRef}
+                ref={textStrokeColorInputRef}
                 type="color"
-                value={selectedLayer.color || '#FFFFFF'}
-                onChange={(e) => onUpdateLayer(selectedLayer.id, { color: e.target.value }, true)}
+                value={selectedLayer.strokeColor || '#FFD700'}
+                onChange={(e) =>
+                  onUpdateLayer(selectedLayer.id, { strokeColor: e.target.value }, true)
+                }
                 className={styles.hiddenColorPicker}
               />
             </div>
-          </div>
 
-          {/* Background Color Row */}
-          <div className={styles.propertyRow}>
-            <div className={styles.fieldLabel}>
-              <span>Background</span>
-              <button
-                type="button"
-                className={styles.smallTransparentToggle}
-                onClick={() =>
+            <select
+              value={selectedLayer.strokeWidth || 4}
+              onChange={(e) =>
+                onUpdateLayer(selectedLayer.id, { strokeWidth: parseInt(e.target.value, 10) }, true)
+              }
+              className={styles.strokeWidthSelect}
+            >
+              <option value={1}>1 px</option>
+              <option value={2}>2 px</option>
+              <option value={3}>3 px</option>
+              <option value={4}>4 px</option>
+              <option value={6}>6 px</option>
+              <option value={8}>8 px</option>
+            </select>
+          </div>
+        )}
+      </div>
+
+      {/* Opacity Slider */}
+      <div className={styles.sliderFieldGroup}>
+        <div className={styles.sliderLabelRow}>
+          <label className={styles.fieldLabel}>Opacity</label>
+          <span className={styles.sliderValueBadge}>{selectedLayer.opacity || 100}%</span>
+        </div>
+        <input
+          type="range"
+          min="5"
+          max="100"
+          value={selectedLayer.opacity || 100}
+          onChange={(e) =>
+            onUpdateLayer(selectedLayer.id, { opacity: parseInt(e.target.value, 10) }, true)
+          }
+          className={styles.rangeTrack}
+        />
+      </div>
+
+      {/* Letter Spacing & Line Height */}
+      <div className={styles.sliderFieldGroup}>
+        <div className={styles.sliderLabelRow}>
+          <label className={styles.fieldLabel}>Letter Spacing</label>
+          <span className={styles.sliderValueBadge}>{selectedLayer.letterSpacing || 0}px</span>
+        </div>
+        <input
+          type="range"
+          min="-2"
+          max="20"
+          step="1"
+          value={selectedLayer.letterSpacing || 0}
+          onChange={(e) =>
+            onUpdateLayer(selectedLayer.id, { letterSpacing: parseInt(e.target.value, 10) }, true)
+          }
+          className={styles.rangeTrack}
+        />
+      </div>
+
+      <div className={styles.sliderFieldGroup}>
+        <div className={styles.sliderLabelRow}>
+          <label className={styles.fieldLabel}>Line Height</label>
+          <span className={styles.sliderValueBadge}>{selectedLayer.lineHeight || 1.25}</span>
+        </div>
+        <input
+          type="range"
+          min="0.8"
+          max="2.5"
+          step="0.05"
+          value={selectedLayer.lineHeight || 1.25}
+          onChange={(e) =>
+            onUpdateLayer(selectedLayer.id, { lineHeight: parseFloat(e.target.value) }, true)
+          }
+          className={styles.rangeTrack}
+        />
+      </div>
+
+      {/* Effects Collapsible Section */}
+      <div className={styles.accordionSection}>
+        <button
+          type="button"
+          className={styles.accordionHeader}
+          onClick={() => setEffectsOpen((prev) => !prev)}
+        >
+          <span>Effects (Shadow & Glow)</span>
+          {effectsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </button>
+
+        {effectsOpen && (
+          <div className={styles.accordionBody}>
+            <label className={styles.checkboxOption}>
+              <input
+                type="checkbox"
+                checked={(selectedLayer.shadowBlur || 0) > 0}
+                onChange={(e) =>
                   onUpdateLayer(
                     selectedLayer.id,
                     {
-                      bgColor:
-                        !selectedLayer.bgColor || selectedLayer.bgColor === 'transparent'
-                          ? 'rgba(0,0,0,0.7)'
-                          : 'transparent',
+                      shadowBlur: e.target.checked ? 10 : 0,
+                      shadowColor: 'rgba(0,0,0,0.6)',
+                      shadowOffsetX: 2,
+                      shadowOffsetY: 2,
                     },
                     true
                   )
                 }
-              >
-                {!selectedLayer.bgColor || selectedLayer.bgColor === 'transparent'
-                  ? 'Add Fill'
-                  : 'Clear'}
-              </button>
-            </div>
-            <div
-              className={styles.colorPickerTrigger}
-              onClick={() => textBgColorInputRef.current?.click()}
-            >
-              <div
-                className={`${styles.colorSwatchPreview} ${!selectedLayer.bgColor || selectedLayer.bgColor === 'transparent'
-                  ? styles.checkerPattern
-                  : ''
-                  }`}
-                style={{
-                  backgroundColor:
-                    selectedLayer.bgColor && selectedLayer.bgColor !== 'transparent'
-                      ? selectedLayer.bgColor
-                      : 'transparent',
-                }}
               />
-              <span className={styles.colorHexCode}>
-                {selectedLayer.bgColor && selectedLayer.bgColor !== 'transparent'
-                  ? selectedLayer.bgColor.toUpperCase()
-                  : 'Transparent'}
-              </span>
-              <ChevronDown size={12} className={styles.dimChevron} />
+              <span>Shadow</span>
+            </label>
+
+            <label className={styles.checkboxOption}>
               <input
-                ref={textBgColorInputRef}
-                type="color"
-                value={
-                  selectedLayer.bgColor && selectedLayer.bgColor !== 'transparent'
-                    ? selectedLayer.bgColor
-                    : '#000000'
+                type="checkbox"
+                checked={Boolean(selectedLayer.glow)}
+                onChange={(e) =>
+                  onUpdateLayer(
+                    selectedLayer.id,
+                    {
+                      glow: e.target.checked,
+                      shadowBlur: e.target.checked ? 16 : selectedLayer.shadowBlur,
+                      shadowColor: e.target.checked ? '#ffffff' : selectedLayer.shadowColor,
+                    },
+                    true
+                  )
                 }
-                onChange={(e) => onUpdateLayer(selectedLayer.id, { bgColor: e.target.value }, true)}
-                className={styles.hiddenColorPicker}
               />
-            </div>
+              <span>Glow</span>
+            </label>
           </div>
+        )}
+      </div>
 
-          {/* Stroke (Outline) Row */}
-          <div className={styles.propertyRow}>
-            <div className={styles.strokeLabelRow}>
-              <label className={styles.fieldLabel}>Stroke (Outline)</label>
-              <label className={styles.toggleSwitch}>
-                <input
-                  type="checkbox"
-                  checked={(selectedLayer.strokeWidth || 0) > 0}
-                  onChange={(e) =>
-                    onUpdateLayer(
-                      selectedLayer.id,
-                      {
-                        strokeWidth: e.target.checked ? 4 : 0,
-                        strokeColor: selectedLayer.strokeColor || '#FFD700',
-                      },
-                      true
-                    )
-                  }
-                />
-                <span className={styles.sliderRound} />
-              </label>
-            </div>
+      {/* Position X and Y */}
+      <div className={styles.gridTwoCols}>
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Position X</label>
+          <input
+            type="number"
+            value={selectedLayer.x || 0}
+            onChange={(e) =>
+              onUpdateLayer(selectedLayer.id, { x: parseInt(e.target.value, 10) || 0 }, true)
+            }
+            className={styles.numberInput}
+          />
+        </div>
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Position Y</label>
+          <input
+            type="number"
+            value={selectedLayer.y || 0}
+            onChange={(e) =>
+              onUpdateLayer(selectedLayer.id, { y: parseInt(e.target.value, 10) || 0 }, true)
+            }
+            className={styles.numberInput}
+          />
+        </div>
+      </div>
 
-            {(selectedLayer.strokeWidth || 0) > 0 && (
-              <div className={styles.strokeControlsInline}>
-                <div
-                  className={styles.colorPickerTrigger}
-                  onClick={() => textStrokeColorInputRef.current?.click()}
-                >
-                  <div
-                    className={styles.colorSwatchPreview}
-                    style={{ backgroundColor: selectedLayer.strokeColor || '#FFD700' }}
-                  />
-                  <span className={styles.colorHexCode}>
-                    {(selectedLayer.strokeColor || '#FFD700').toUpperCase()}
-                  </span>
-                  <input
-                    ref={textStrokeColorInputRef}
-                    type="color"
-                    value={selectedLayer.strokeColor || '#FFD700'}
-                    onChange={(e) =>
-                      onUpdateLayer(selectedLayer.id, { strokeColor: e.target.value }, true)
-                    }
-                    className={styles.hiddenColorPicker}
-                  />
-                </div>
+      {/* Opacity Slider */}
+      <div className={styles.sliderFieldGroup}>
+        <div className={styles.sliderLabelRow}>
+          <label className={styles.fieldLabel}>Opacity</label>
+          <span className={styles.sliderValueBadge}>{selectedLayer.opacity || 100}%</span>
+        </div>
+        <input
+          type="range"
+          min="10"
+          max="100"
+          value={selectedLayer.opacity || 100}
+          onChange={(e) =>
+            onUpdateLayer(selectedLayer.id, { opacity: parseInt(e.target.value, 10) }, true)
+          }
+          className={styles.rangeTrack}
+        />
+      </div>
 
-                <select
-                  value={selectedLayer.strokeWidth || 4}
-                  onChange={(e) =>
-                    onUpdateLayer(selectedLayer.id, { strokeWidth: parseInt(e.target.value, 10) }, true)
-                  }
-                  className={styles.strokeWidthSelect}
-                >
-                  <option value={1}>1 px</option>
-                  <option value={2}>2 px</option>
-                  <option value={3}>3 px</option>
-                  <option value={4}>4 px</option>
-                  <option value={6}>6 px</option>
-                  <option value={8}>8 px</option>
-                </select>
-              </div>
-            )}
+      {/* Alignment to Canvas */}
+      <LayerAlignmentSection
+        layer={selectedLayer}
+        onUpdateLayer={onUpdateLayer}
+        currentWidth={currentWidth}
+        currentHeight={currentHeight}
+      />
+
+      {/* Lock / Unlock Toggle */}
+      <LayerLockSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
+
+      {/* Professional Object Rotation */}
+      <LayerRotationSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
+
+      {/* Photoshop-Style Path Section (Edit Points, Convert to Path, Boolean Ops) */}
+      {selectedLayer.type === 'shape' && (
+        <div className={styles.propertySection} data-testid="shape-path-section" style={{ marginTop: 12 }}>
+          <div className={styles.sliderLabelRow}>
+            <label className={styles.fieldLabel} style={{ marginBottom: 0, fontWeight: 600 }}>
+              Path
+            </label>
           </div>
-
-          {/* Opacity Slider */}
-          <div className={styles.sliderFieldGroup}>
-            <div className={styles.sliderLabelRow}>
-              <label className={styles.fieldLabel}>Opacity</label>
-              <span className={styles.sliderValueBadge}>{selectedLayer.opacity || 100}%</span>
-            </div>
-            <input
-              type="range"
-              min="5"
-              max="100"
-              value={selectedLayer.opacity || 100}
-              onChange={(e) =>
-                onUpdateLayer(selectedLayer.id, { opacity: parseInt(e.target.value, 10) }, true)
-              }
-              className={styles.rangeTrack}
-            />
-          </div>
-
-          {/* Letter Spacing & Line Height */}
-          <div className={styles.sliderFieldGroup}>
-            <div className={styles.sliderLabelRow}>
-              <label className={styles.fieldLabel}>Letter Spacing</label>
-              <span className={styles.sliderValueBadge}>{selectedLayer.letterSpacing || 0}px</span>
-            </div>
-            <input
-              type="range"
-              min="-2"
-              max="20"
-              step="1"
-              value={selectedLayer.letterSpacing || 0}
-              onChange={(e) =>
-                onUpdateLayer(selectedLayer.id, { letterSpacing: parseInt(e.target.value, 10) }, true)
-              }
-              className={styles.rangeTrack}
-            />
-          </div>
-
-          <div className={styles.sliderFieldGroup}>
-            <div className={styles.sliderLabelRow}>
-              <label className={styles.fieldLabel}>Line Height</label>
-              <span className={styles.sliderValueBadge}>{selectedLayer.lineHeight || 1.25}</span>
-            </div>
-            <input
-              type="range"
-              min="0.8"
-              max="2.5"
-              step="0.05"
-              value={selectedLayer.lineHeight || 1.25}
-              onChange={(e) =>
-                onUpdateLayer(selectedLayer.id, { lineHeight: parseFloat(e.target.value) }, true)
-              }
-              className={styles.rangeTrack}
-            />
-          </div>
-
-          {/* Effects Collapsible Section */}
-          <div className={styles.accordionSection}>
+          <div className={styles.pathActionButtonsRow}>
             <button
               type="button"
-              className={styles.accordionHeader}
-              onClick={() => setEffectsOpen((prev) => !prev)}
+              className={styles.pathActionBtn}
+              onClick={() => {
+                if (onSelectTool) {
+                  onSelectTool('pen');
+                }
+              }}
+              title="Edit anchor points directly on canvas with Pen Tool"
+              data-testid="btn-edit-points"
             >
-              <span>Effects (Shadow & Glow)</span>
-              {effectsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              <PenTool size={13} color="#b8b8b8" />
+              <span>Edit Points</span>
             </button>
-
-            {effectsOpen && (
-              <div className={styles.accordionBody}>
-                <label className={styles.checkboxOption}>
-                  <input
-                    type="checkbox"
-                    checked={(selectedLayer.shadowBlur || 0) > 0}
-                    onChange={(e) =>
-                      onUpdateLayer(
-                        selectedLayer.id,
-                        {
-                          shadowBlur: e.target.checked ? 10 : 0,
-                          shadowColor: 'rgba(0,0,0,0.6)',
-                          shadowOffsetX: 2,
-                          shadowOffsetY: 2,
-                        },
-                        true
-                      )
-                    }
-                  />
-                  <span>Shadow</span>
-                </label>
-
-                <label className={styles.checkboxOption}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(selectedLayer.glow)}
-                    onChange={(e) =>
-                      onUpdateLayer(
-                        selectedLayer.id,
-                        {
-                          glow: e.target.checked,
-                          shadowBlur: e.target.checked ? 16 : selectedLayer.shadowBlur,
-                          shadowColor: e.target.checked ? '#ffffff' : selectedLayer.shadowColor,
-                        },
-                        true
-                      )
-                    }
-                  />
-                  <span>Glow</span>
-                </label>
-              </div>
-            )}
-          </div>
-
-          {/* Position X and Y */}
-          <div className={styles.gridTwoCols}>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Position X</label>
-              <input
-                type="number"
-                value={selectedLayer.x || 0}
-                onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, { x: parseInt(e.target.value, 10) || 0 }, true)
+            <button
+              type="button"
+              className={styles.pathActionBtn}
+              onClick={() => {
+                const points = convertShapeLayerToVectorPoints(selectedLayer);
+                const pathData = generateSvgPath(points, true);
+                onUpdateLayer(
+                  selectedLayer.id,
+                  {
+                    shapeType: 'custom-path',
+                    points,
+                    pathData,
+                  },
+                  true
+                );
+                if (onSelectTool) {
+                  onSelectTool('pen');
                 }
-                className={styles.numberInput}
-              />
-            </div>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Position Y</label>
-              <input
-                type="number"
-                value={selectedLayer.y || 0}
-                onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, { y: parseInt(e.target.value, 10) || 0 }, true)
-                }
-                className={styles.numberInput}
-              />
-            </div>
+              }}
+              title="Convert shape primitive to editable vector path"
+              data-testid="btn-convert-to-path"
+            >
+              <Spline size={13} color="#b8b8b8" />
+              <span>Convert to Path</span>
+            </button>
           </div>
-
-          {/* Opacity Slider */}
-          <div className={styles.sliderFieldGroup}>
-            <div className={styles.sliderLabelRow}>
-              <label className={styles.fieldLabel}>Opacity</label>
-              <span className={styles.sliderValueBadge}>{selectedLayer.opacity || 100}%</span>
-            </div>
-            <input
-              type="range"
-              min="10"
-              max="100"
-              value={selectedLayer.opacity || 100}
-              onChange={(e) =>
-                onUpdateLayer(selectedLayer.id, { opacity: parseInt(e.target.value, 10) }, true)
-              }
-              className={styles.rangeTrack}
-            />
-          </div>
-
-          {/* Alignment to Canvas */}
-          <LayerAlignmentSection
-            layer={selectedLayer}
-            onUpdateLayer={onUpdateLayer}
-            currentWidth={currentWidth}
-            currentHeight={currentHeight}
-          />
-
-          {/* Lock / Unlock Toggle */}
-          <LayerLockSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
-
-          {/* Professional Object Rotation */}
-          <LayerRotationSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
-
-          {/* Photoshop-Style Path Section (Edit Points, Convert to Path, Boolean Ops) */}
-          {selectedLayer.type === 'shape' && (
-            <div className={styles.propertySection} data-testid="shape-path-section" style={{ marginTop: 12 }}>
-              <div className={styles.sliderLabelRow}>
-                <label className={styles.fieldLabel} style={{ marginBottom: 0, fontWeight: 600 }}>
-                  Path
-                </label>
-              </div>
-              <div className={styles.pathActionButtonsRow}>
-                <button
-                  type="button"
-                  className={styles.pathActionBtn}
-                  onClick={() => {
-                    if (onSelectTool) {
-                      onSelectTool('pen');
-                    }
-                  }}
-                  title="Edit anchor points directly on canvas with Pen Tool"
-                  data-testid="btn-edit-points"
-                >
-                  <PenTool size={13} color="#b8b8b8" />
-                  <span>Edit Points</span>
-                </button>
-                <button
-                  type="button"
-                  className={styles.pathActionBtn}
-                  onClick={() => {
-                    const points = convertShapeLayerToVectorPoints(selectedLayer);
-                    const pathData = generateSvgPath(points, true);
-                    onUpdateLayer(
-                      selectedLayer.id,
-                      {
-                        shapeType: 'custom-path',
-                        points,
-                        pathData,
-                      },
-                      true
-                    );
-                    if (onSelectTool) {
-                      onSelectTool('pen');
-                    }
-                  }}
-                  title="Convert shape primitive to editable vector path"
-                  data-testid="btn-convert-to-path"
-                >
-                  <Spline size={13} color="#b8b8b8" />
-                  <span>Convert to Path</span>
-                </button>
-              </div>
-              <div className={styles.booleanOpsRow}>
-                <button type="button" className={styles.booleanOpBtn} title="Combine Shapes" data-testid="btn-path-combine">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <rect x="1" y="1" width="9" height="9" rx="1" />
-                    <rect x="6" y="6" width="9" height="9" rx="1" />
-                  </svg>
-                </button>
-                <button type="button" className={styles.booleanOpBtn} title="Subtract Front Shape" data-testid="btn-path-subtract">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <rect x="1" y="1" width="9" height="9" rx="1" />
-                    <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
-                  </svg>
-                </button>
-                <button type="button" className={styles.booleanOpBtn} title="Intersect Shape Areas" data-testid="btn-path-intersect">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <rect x="1" y="1" width="9" height="9" rx="1" strokeDasharray="2 2" />
-                    <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
-                    <rect x="6" y="6" width="4" height="4" fill="currentColor" opacity="0.3" />
-                  </svg>
-                </button>
-                <button type="button" className={styles.booleanOpBtn} title="Exclude Overlapping Shapes" data-testid="btn-path-exclude">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <rect x="1" y="1" width="9" height="9" rx="1" />
-                    <rect x="6" y="6" width="9" height="9" rx="1" />
-                    <rect x="6" y="6" width="4" height="4" fill="#cbd5e1" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Layer Actions */}
-          <div className={styles.layerActionButtonsRow}>
-            {onDuplicateLayer && (
-              <button
-                type="button"
-                className={styles.secondaryActionBtn}
-                onClick={() => onDuplicateLayer(selectedLayer.id)}
-              >
-                <Copy size={13} />
-                <span>Duplicate Layer</span>
-              </button>
-            )}
-            {onDeleteLayer && (
-              <button
-                type="button"
-                className={`${styles.secondaryActionBtn} ${styles.deleteActionBtn}`}
-                onClick={() => onDeleteLayer(selectedLayer.id)}
-              >
-                <Trash2 size={13} />
-                <span>Delete Layer</span>
-              </button>
-            )}
+          <div className={styles.booleanOpsRow}>
+            <button type="button" className={styles.booleanOpBtn} title="Combine Shapes" data-testid="btn-path-combine">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="1" y="1" width="9" height="9" rx="1" />
+                <rect x="6" y="6" width="9" height="9" rx="1" />
+              </svg>
+            </button>
+            <button type="button" className={styles.booleanOpBtn} title="Subtract Front Shape" data-testid="btn-path-subtract">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="1" y="1" width="9" height="9" rx="1" />
+                <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
+              </svg>
+            </button>
+            <button type="button" className={styles.booleanOpBtn} title="Intersect Shape Areas" data-testid="btn-path-intersect">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="1" y="1" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                <rect x="6" y="6" width="4" height="4" fill="currentColor" opacity="0.3" />
+              </svg>
+            </button>
+            <button type="button" className={styles.booleanOpBtn} title="Exclude Overlapping Shapes" data-testid="btn-path-exclude">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="1" y="1" width="9" height="9" rx="1" />
+                <rect x="6" y="6" width="9" height="9" rx="1" />
+                <rect x="6" y="6" width="4" height="4" fill="#cbd5e1" />
+              </svg>
+            </button>
           </div>
         </div>
+      )}
+
+      {/* Layer Actions */}
+      <div className={styles.layerActionButtonsRow}>
+        {onDuplicateLayer && (
+          <button
+            type="button"
+            className={styles.secondaryActionBtn}
+            onClick={() => onDuplicateLayer(selectedLayer.id)}
+          >
+            <Copy size={13} />
+            <span>Duplicate Layer</span>
+          </button>
+        )}
+        {onDeleteLayer && (
+          <button
+            type="button"
+            className={`${styles.secondaryActionBtn} ${styles.deleteActionBtn}`}
+            onClick={() => onDeleteLayer(selectedLayer.id)}
+          >
+            <Trash2 size={13} />
+            <span>Delete Layer</span>
+          </button>
+        )}
+      </div>
+    </div>
   );
 
   // ---------------------------------------------------------------------------
   // 10. RENDER: SELECTED SHAPE LAYER PROPERTIES
   // ---------------------------------------------------------------------------
   const renderShapeLayerSection = () => (
-            <div className={styles.sectionScroll}>
-          <div className={styles.panelTitleRow}>
-            <h2 className={styles.panelHeading} data-panel-heading="true">Shape Properties</h2>
-          </div>
+    <div className={styles.sectionScroll}>
+      <div className={styles.panelTitleRow}>
+        <h2 className={styles.panelHeading} data-panel-heading="true">Shape Properties</h2>
+      </div>
 
-          {/* Shape Types Selector Grid */}
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>Shape Type</label>
-            <div className={styles.shapesGrid}>
-              {SHAPE_PRESETS.map((sh) => {
-                const Icon = sh.icon;
-                const active = selectedLayer.shapeType === sh.id;
-                return (
-                  <button
-                    key={sh.id}
-                    type="button"
-                    className={`${styles.shapeOptionBtn} ${active ? styles.shapeOptionActive : ''}`}
-                    onClick={() => onUpdateLayer(selectedLayer.id, { shapeType: sh.id }, true)}
-                    title={sh.label}
-                  >
-                    <Icon size={16} />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+      {/* Shape Types Selector Grid */}
+      <div className={styles.fieldGroup}>
+        <label className={styles.fieldLabel}>Shape Type</label>
+        <div className={styles.shapesGrid}>
+          {SHAPE_PRESETS.map((sh) => {
+            const Icon = sh.icon;
+            const active = selectedLayer.shapeType === sh.id;
+            return (
+              <button
+                key={sh.id}
+                type="button"
+                className={`${styles.shapeOptionBtn} ${active ? styles.shapeOptionActive : ''}`}
+                onClick={() => onUpdateLayer(selectedLayer.id, { shapeType: sh.id }, true)}
+                title={sh.label}
+              >
+                <Icon size={16} />
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-          {/* Fill Color */}
-          <div className={styles.propertyRow}>
-            <label className={styles.fieldLabel}>Fill Color</label>
+      {/* Fill Color */}
+      <div className={styles.propertyRow}>
+        <label className={styles.fieldLabel}>Fill Color</label>
+        <div
+          className={styles.colorPickerTrigger}
+          onClick={() => shapeFillInputRef.current?.click()}
+        >
+          <div
+            className={`${styles.colorSwatchPreview} ${selectedLayer.fillColor === 'transparent' ? styles.checkerPattern : ''
+              }`}
+            style={{
+              backgroundColor:
+                selectedLayer.fillColor !== 'transparent' ? selectedLayer.fillColor : 'transparent',
+            }}
+          />
+          <span className={styles.colorHexCode}>
+            {selectedLayer.fillColor ? selectedLayer.fillColor.toUpperCase() : '#ffffff'}
+          </span>
+          <input
+            ref={shapeFillInputRef}
+            type="color"
+            value={
+              selectedLayer.fillColor && selectedLayer.fillColor !== 'transparent'
+                ? selectedLayer.fillColor
+                : '#ffffff'
+            }
+            onChange={(e) => onUpdateLayer(selectedLayer.id, { fillColor: e.target.value }, true)}
+            className={styles.hiddenColorPicker}
+          />
+        </div>
+      </div>
+
+      {/* Stroke Color & Width */}
+      <div className={styles.propertyRow}>
+        <label className={styles.fieldLabel}>Stroke & Width</label>
+        <div className={styles.strokeControlsInline}>
+          <div
+            className={styles.colorPickerTrigger}
+            onClick={() => shapeStrokeInputRef.current?.click()}
+          >
             <div
-              className={styles.colorPickerTrigger}
-              onClick={() => shapeFillInputRef.current?.click()}
-            >
-              <div
-                className={`${styles.colorSwatchPreview} ${selectedLayer.fillColor === 'transparent' ? styles.checkerPattern : ''
-                  }`}
-                style={{
-                  backgroundColor:
-                    selectedLayer.fillColor !== 'transparent' ? selectedLayer.fillColor : 'transparent',
-                }}
-              />
-              <span className={styles.colorHexCode}>
-                {selectedLayer.fillColor ? selectedLayer.fillColor.toUpperCase() : '#ffffff'}
-              </span>
-              <input
-                ref={shapeFillInputRef}
-                type="color"
-                value={
-                  selectedLayer.fillColor && selectedLayer.fillColor !== 'transparent'
-                    ? selectedLayer.fillColor
-                    : '#ffffff'
-                }
-                onChange={(e) => onUpdateLayer(selectedLayer.id, { fillColor: e.target.value }, true)}
-                className={styles.hiddenColorPicker}
-              />
-            </div>
-          </div>
-
-          {/* Stroke Color & Width */}
-          <div className={styles.propertyRow}>
-            <label className={styles.fieldLabel}>Stroke & Width</label>
-            <div className={styles.strokeControlsInline}>
-              <div
-                className={styles.colorPickerTrigger}
-                onClick={() => shapeStrokeInputRef.current?.click()}
-              >
-                <div
-                  className={styles.colorSwatchPreview}
-                  style={{ backgroundColor: selectedLayer.strokeColor || '#FFFFFF' }}
-                />
-                <span className={styles.colorHexCode}>
-                  {(selectedLayer.strokeColor || '#FFFFFF').toUpperCase()}
-                </span>
-                <input
-                  ref={shapeStrokeInputRef}
-                  type="color"
-                  value={selectedLayer.strokeColor || '#FFFFFF'}
-                  onChange={(e) => onUpdateLayer(selectedLayer.id, { strokeColor: e.target.value }, true)}
-                  className={styles.hiddenColorPicker}
-                />
-              </div>
-
-              <select
-                value={selectedLayer.strokeWidth || 2}
-                onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, { strokeWidth: parseInt(e.target.value, 10) }, true)
-                }
-                className={styles.strokeWidthSelect}
-              >
-                <option value={0}>0 px (None)</option>
-                <option value={1}>1 px</option>
-                <option value={2}>2 px</option>
-                <option value={4}>4 px</option>
-                <option value={8}>8 px</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Rounded Rect Border Radius */}
-          {selectedLayer.shapeType === 'rounded-rect' && (
-            <div className={styles.sliderFieldGroup}>
-              <div className={styles.sliderLabelRow}>
-                <label className={styles.fieldLabel}>Corner Radius</label>
-                <span className={styles.sliderValueBadge}>{selectedLayer.borderRadius || 16} px</span>
-              </div>
-              <input
-                type="range"
-                min="2"
-                max="60"
-                value={selectedLayer.borderRadius || 16}
-                onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, { borderRadius: parseInt(e.target.value, 10) }, true)
-                }
-                className={styles.rangeTrack}
-              />
-            </div>
-          )}
-
-          {/* Opacity */}
-          <div className={styles.sliderFieldGroup}>
-            <div className={styles.sliderLabelRow}>
-              <label className={styles.fieldLabel}>Opacity</label>
-              <span className={styles.sliderValueBadge}>{selectedLayer.opacity || 100}%</span>
-            </div>
+              className={styles.colorSwatchPreview}
+              style={{ backgroundColor: selectedLayer.strokeColor || '#FFFFFF' }}
+            />
+            <span className={styles.colorHexCode}>
+              {(selectedLayer.strokeColor || '#FFFFFF').toUpperCase()}
+            </span>
             <input
-              type="range"
-              min="5"
-              max="100"
-              value={selectedLayer.opacity || 100}
-              onChange={(e) =>
-                onUpdateLayer(selectedLayer.id, { opacity: parseInt(e.target.value, 10) }, true)
-              }
-              className={styles.rangeTrack}
+              ref={shapeStrokeInputRef}
+              type="color"
+              value={selectedLayer.strokeColor || '#FFFFFF'}
+              onChange={(e) => onUpdateLayer(selectedLayer.id, { strokeColor: e.target.value }, true)}
+              className={styles.hiddenColorPicker}
             />
           </div>
 
-          {/* Dimensions: Width & Height */}
-          <div className={styles.gridTwoCols}>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Width (px)</label>
-              <input
-                type="number"
-                min="5"
-                max="8000"
-                value={selectedLayer.width || 100}
-                onChange={(e) => {
-                  const newW = Math.max(5, parseInt(e.target.value, 10) || 5);
-                  onUpdateLayer(selectedLayer.id, { width: newW }, true);
-                }}
-                className={styles.numberInput}
-              />
-            </div>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Height (px)</label>
-              <input
-                type="number"
-                min="5"
-                max="8000"
-                value={selectedLayer.height || 100}
-                onChange={(e) => {
-                  const newH = Math.max(5, parseInt(e.target.value, 10) || 5);
-                  onUpdateLayer(selectedLayer.id, { height: newH }, true);
-                }}
-                className={styles.numberInput}
-              />
-            </div>
-          </div>
+          <select
+            value={selectedLayer.strokeWidth || 2}
+            onChange={(e) =>
+              onUpdateLayer(selectedLayer.id, { strokeWidth: parseInt(e.target.value, 10) }, true)
+            }
+            className={styles.strokeWidthSelect}
+          >
+            <option value={0}>0 px (None)</option>
+            <option value={1}>1 px</option>
+            <option value={2}>2 px</option>
+            <option value={4}>4 px</option>
+            <option value={8}>8 px</option>
+          </select>
+        </div>
+      </div>
 
-          {/* Position: X and Y */}
-          <div className={styles.gridTwoCols}>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Position X</label>
-              <input
-                type="number"
-                value={selectedLayer.x || 0}
-                onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, { x: parseInt(e.target.value, 10) || 0 }, true)
-                }
-                className={styles.numberInput}
-              />
-            </div>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Position Y</label>
-              <input
-                type="number"
-                value={selectedLayer.y || 0}
-                onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, { y: parseInt(e.target.value, 10) || 0 }, true)
-                }
-                className={styles.numberInput}
-              />
-            </div>
+      {/* Rounded Rect Border Radius */}
+      {selectedLayer.shapeType === 'rounded-rect' && (
+        <div className={styles.sliderFieldGroup}>
+          <div className={styles.sliderLabelRow}>
+            <label className={styles.fieldLabel}>Corner Radius</label>
+            <span className={styles.sliderValueBadge}>{selectedLayer.borderRadius || 16} px</span>
           </div>
-
-          {/* Alignment to Canvas */}
-          <LayerAlignmentSection
-            layer={selectedLayer}
-            onUpdateLayer={onUpdateLayer}
-            currentWidth={currentWidth}
-            currentHeight={currentHeight}
+          <input
+            type="range"
+            min="2"
+            max="60"
+            value={selectedLayer.borderRadius || 16}
+            onChange={(e) =>
+              onUpdateLayer(selectedLayer.id, { borderRadius: parseInt(e.target.value, 10) }, true)
+            }
+            className={styles.rangeTrack}
           />
+        </div>
+      )}
 
-          {/* Lock / Unlock Toggle */}
-          <LayerLockSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
+      {/* Opacity */}
+      <div className={styles.sliderFieldGroup}>
+        <div className={styles.sliderLabelRow}>
+          <label className={styles.fieldLabel}>Opacity</label>
+          <span className={styles.sliderValueBadge}>{selectedLayer.opacity || 100}%</span>
+        </div>
+        <input
+          type="range"
+          min="5"
+          max="100"
+          value={selectedLayer.opacity || 100}
+          onChange={(e) =>
+            onUpdateLayer(selectedLayer.id, { opacity: parseInt(e.target.value, 10) }, true)
+          }
+          className={styles.rangeTrack}
+        />
+      </div>
 
-          {/* Professional Object Rotation */}
-          <LayerRotationSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
+      {/* Dimensions: Width & Height */}
+      <div className={styles.gridTwoCols}>
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Width (px)</label>
+          <input
+            type="number"
+            min="5"
+            max="8000"
+            value={selectedLayer.width || 100}
+            onChange={(e) => {
+              const newW = Math.max(5, parseInt(e.target.value, 10) || 5);
+              onUpdateLayer(selectedLayer.id, { width: newW }, true);
+            }}
+            className={styles.numberInput}
+          />
+        </div>
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Height (px)</label>
+          <input
+            type="number"
+            min="5"
+            max="8000"
+            value={selectedLayer.height || 100}
+            onChange={(e) => {
+              const newH = Math.max(5, parseInt(e.target.value, 10) || 5);
+              onUpdateLayer(selectedLayer.id, { height: newH }, true);
+            }}
+            className={styles.numberInput}
+          />
+        </div>
+      </div>
 
-          {/* Photoshop-Style Path Section (Edit Points, Convert to Path, Boolean Ops) */}
-          {selectedLayer.type === 'shape' && (
-            <div className={styles.propertySection} data-testid="shape-path-section" style={{ marginTop: 12 }}>
-              <div className={styles.sliderLabelRow}>
-                <label className={styles.fieldLabel} style={{ marginBottom: 0, fontWeight: 600 }}>
-                  Path
-                </label>
-              </div>
-              <div className={styles.pathActionButtonsRow}>
-                <button
-                  type="button"
-                  className={styles.pathActionBtn}
-                  onClick={() => {
-                    if (onSelectTool) {
-                      onSelectTool('pen');
-                    }
-                  }}
-                  title="Edit anchor points directly on canvas with Pen Tool"
-                  data-testid="btn-edit-points"
-                >
-                  <PenTool size={13} color="#b8b8b8" />
-                  <span>Edit Points</span>
-                </button>
-                <button
-                  type="button"
-                  className={styles.pathActionBtn}
-                  onClick={() => {
-                    const points = convertShapeLayerToVectorPoints(selectedLayer);
-                    const pathData = generateSvgPath(points, true);
-                    onUpdateLayer(
-                      selectedLayer.id,
-                      {
-                        shapeType: 'custom-path',
-                        points,
-                        pathData,
-                      },
-                      true
-                    );
-                    if (onSelectTool) {
-                      onSelectTool('pen');
-                    }
-                  }}
-                  title="Convert shape primitive to editable vector path"
-                  data-testid="btn-convert-to-path"
-                >
-                  <Spline size={13} color="#b8b8b8" />
-                  <span>Convert to Path</span>
-                </button>
-              </div>
-              <div className={styles.booleanOpsRow}>
-                <button type="button" className={styles.booleanOpBtn} title="Combine Shapes" data-testid="btn-path-combine">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <rect x="1" y="1" width="9" height="9" rx="1" />
-                    <rect x="6" y="6" width="9" height="9" rx="1" />
-                  </svg>
-                </button>
-                <button type="button" className={styles.booleanOpBtn} title="Subtract Front Shape" data-testid="btn-path-subtract">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <rect x="1" y="1" width="9" height="9" rx="1" />
-                    <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
-                  </svg>
-                </button>
-                <button type="button" className={styles.booleanOpBtn} title="Intersect Shape Areas" data-testid="btn-path-intersect">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <rect x="1" y="1" width="9" height="9" rx="1" strokeDasharray="2 2" />
-                    <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
-                    <rect x="6" y="6" width="4" height="4" fill="currentColor" opacity="0.3" />
-                  </svg>
-                </button>
-                <button type="button" className={styles.booleanOpBtn} title="Exclude Overlapping Shapes" data-testid="btn-path-exclude">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <rect x="1" y="1" width="9" height="9" rx="1" />
-                    <rect x="6" y="6" width="9" height="9" rx="1" />
-                    <rect x="6" y="6" width="4" height="4" fill="#cbd5e1" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-          )}
+      {/* Position: X and Y */}
+      <div className={styles.gridTwoCols}>
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Position X</label>
+          <input
+            type="number"
+            value={selectedLayer.x || 0}
+            onChange={(e) =>
+              onUpdateLayer(selectedLayer.id, { x: parseInt(e.target.value, 10) || 0 }, true)
+            }
+            className={styles.numberInput}
+          />
+        </div>
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Position Y</label>
+          <input
+            type="number"
+            value={selectedLayer.y || 0}
+            onChange={(e) =>
+              onUpdateLayer(selectedLayer.id, { y: parseInt(e.target.value, 10) || 0 }, true)
+            }
+            className={styles.numberInput}
+          />
+        </div>
+      </div>
 
-          {/* Layer Actions */}
-          <div className={styles.layerActionButtonsRow}>
-            {onDuplicateLayer && (
-              <button
-                type="button"
-                className={styles.secondaryActionBtn}
-                onClick={() => onDuplicateLayer(selectedLayer.id)}
-              >
-                <Copy size={13} />
-                <span>Duplicate Layer</span>
-              </button>
-            )}
-            {onDeleteLayer && (
-              <button
-                type="button"
-                className={`${styles.secondaryActionBtn} ${styles.deleteActionBtn}`}
-                onClick={() => onDeleteLayer(selectedLayer.id)}
-              >
-                <Trash2 size={13} />
-                <span>Delete Layer</span>
-              </button>
-            )}
+      {/* Alignment to Canvas */}
+      <LayerAlignmentSection
+        layer={selectedLayer}
+        onUpdateLayer={onUpdateLayer}
+        currentWidth={currentWidth}
+        currentHeight={currentHeight}
+      />
+
+      {/* Lock / Unlock Toggle */}
+      <LayerLockSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
+
+      {/* Professional Object Rotation */}
+      <LayerRotationSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
+
+      {/* Photoshop-Style Path Section (Edit Points, Convert to Path, Boolean Ops) */}
+      {selectedLayer.type === 'shape' && (
+        <div className={styles.propertySection} data-testid="shape-path-section" style={{ marginTop: 12 }}>
+          <div className={styles.sliderLabelRow}>
+            <label className={styles.fieldLabel} style={{ marginBottom: 0, fontWeight: 600 }}>
+              Path
+            </label>
+          </div>
+          <div className={styles.pathActionButtonsRow}>
+            <button
+              type="button"
+              className={styles.pathActionBtn}
+              onClick={() => {
+                if (onSelectTool) {
+                  onSelectTool('pen');
+                }
+              }}
+              title="Edit anchor points directly on canvas with Pen Tool"
+              data-testid="btn-edit-points"
+            >
+              <PenTool size={13} color="#b8b8b8" />
+              <span>Edit Points</span>
+            </button>
+            <button
+              type="button"
+              className={styles.pathActionBtn}
+              onClick={() => {
+                const points = convertShapeLayerToVectorPoints(selectedLayer);
+                const pathData = generateSvgPath(points, true);
+                onUpdateLayer(
+                  selectedLayer.id,
+                  {
+                    shapeType: 'custom-path',
+                    points,
+                    pathData,
+                  },
+                  true
+                );
+                if (onSelectTool) {
+                  onSelectTool('pen');
+                }
+              }}
+              title="Convert shape primitive to editable vector path"
+              data-testid="btn-convert-to-path"
+            >
+              <Spline size={13} color="#b8b8b8" />
+              <span>Convert to Path</span>
+            </button>
+          </div>
+          <div className={styles.booleanOpsRow}>
+            <button type="button" className={styles.booleanOpBtn} title="Combine Shapes" data-testid="btn-path-combine">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="1" y="1" width="9" height="9" rx="1" />
+                <rect x="6" y="6" width="9" height="9" rx="1" />
+              </svg>
+            </button>
+            <button type="button" className={styles.booleanOpBtn} title="Subtract Front Shape" data-testid="btn-path-subtract">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="1" y="1" width="9" height="9" rx="1" />
+                <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
+              </svg>
+            </button>
+            <button type="button" className={styles.booleanOpBtn} title="Intersect Shape Areas" data-testid="btn-path-intersect">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="1" y="1" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                <rect x="6" y="6" width="4" height="4" fill="currentColor" opacity="0.3" />
+              </svg>
+            </button>
+            <button type="button" className={styles.booleanOpBtn} title="Exclude Overlapping Shapes" data-testid="btn-path-exclude">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="1" y="1" width="9" height="9" rx="1" />
+                <rect x="6" y="6" width="9" height="9" rx="1" />
+                <rect x="6" y="6" width="4" height="4" fill="#cbd5e1" />
+              </svg>
+            </button>
           </div>
         </div>
+      )}
+
+      {/* Layer Actions */}
+      <div className={styles.layerActionButtonsRow}>
+        {onDuplicateLayer && (
+          <button
+            type="button"
+            className={styles.secondaryActionBtn}
+            onClick={() => onDuplicateLayer(selectedLayer.id)}
+          >
+            <Copy size={13} />
+            <span>Duplicate Layer</span>
+          </button>
+        )}
+        {onDeleteLayer && (
+          <button
+            type="button"
+            className={`${styles.secondaryActionBtn} ${styles.deleteActionBtn}`}
+            onClick={() => onDeleteLayer(selectedLayer.id)}
+          >
+            <Trash2 size={13} />
+            <span>Delete Layer</span>
+          </button>
+        )}
+      </div>
+    </div>
   );
 
   // ---------------------------------------------------------------------------
   // 11. RENDER: SELECTED IMAGE LAYER PROPERTIES
   // ---------------------------------------------------------------------------
   const renderImageLayerSection = () => (
-            <div className={styles.sectionScroll}>
-          <div className={styles.panelTitleRow}>
-            <h2 className={styles.panelHeading} data-panel-heading="true">Image Layer</h2>
-          </div>
+    <div className={styles.sectionScroll}>
+      <div className={styles.panelTitleRow}>
+        <h2 className={styles.panelHeading} data-panel-heading="true">Image Layer</h2>
+      </div>
 
-          {/* Layer Name Input */}
-          <div className={styles.fieldGroup}>
-            <label className={styles.fieldLabel}>Layer Name</label>
-            <input
-              type="text"
-              value={selectedLayer.name || 'Image Layer'}
-              onChange={(e) => onUpdateLayer(selectedLayer.id, { name: e.target.value }, true)}
-              className={styles.textInput}
-              placeholder="Layer name..."
-            />
-          </div>
+      {/* Layer Name Input */}
+      <div className={styles.fieldGroup}>
+        <label className={styles.fieldLabel}>Layer Name</label>
+        <input
+          type="text"
+          value={selectedLayer.name || 'Image Layer'}
+          onChange={(e) => onUpdateLayer(selectedLayer.id, { name: e.target.value }, true)}
+          className={styles.textInput}
+          placeholder="Layer name..."
+        />
+      </div>
 
-          {/* Dimensions: Width & Height */}
-          <div className={styles.gridTwoCols}>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Width (px)</label>
-              <input
-                type="number"
-                min="10"
-                max="8000"
-                value={selectedLayer.width || 100}
-                onChange={(e) => {
-                  const newW = Math.max(10, parseInt(e.target.value, 10) || 10);
-                  const ratio = (selectedLayer.originalWidth && selectedLayer.originalHeight)
-                    ? selectedLayer.originalWidth / selectedLayer.originalHeight
-                    : (selectedLayer.width / (selectedLayer.height || 1));
-                  const newH = selectedLayer.lockAspect ? Math.round(newW / ratio) : selectedLayer.height;
-                  onUpdateLayer(selectedLayer.id, { width: newW, height: newH }, true);
-                }}
-                className={styles.numberInput}
-              />
-            </div>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Height (px)</label>
-              <input
-                type="number"
-                min="10"
-                max="8000"
-                value={selectedLayer.height || 100}
-                onChange={(e) => {
-                  const newH = Math.max(10, parseInt(e.target.value, 10) || 10);
-                  const ratio = (selectedLayer.originalWidth && selectedLayer.originalHeight)
-                    ? selectedLayer.originalWidth / selectedLayer.originalHeight
-                    : (selectedLayer.width / (selectedLayer.height || 1));
-                  const newW = selectedLayer.lockAspect ? Math.round(newH * ratio) : selectedLayer.width;
-                  onUpdateLayer(selectedLayer.id, { width: newW, height: newH }, true);
-                }}
-                className={styles.numberInput}
-              />
-            </div>
-          </div>
-
-          {/* Position X and Y */}
-          <div className={styles.gridTwoCols}>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Position X</label>
-              <input
-                type="number"
-                value={selectedLayer.x || 0}
-                onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, { x: parseInt(e.target.value, 10) || 0 }, true)
-                }
-                className={styles.numberInput}
-              />
-            </div>
-            <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>Position Y</label>
-              <input
-                type="number"
-                value={selectedLayer.y || 0}
-                onChange={(e) =>
-                  onUpdateLayer(selectedLayer.id, { y: parseInt(e.target.value, 10) || 0 }, true)
-                }
-                className={styles.numberInput}
-              />
-            </div>
-          </div>
-
-          {/* Opacity Slider */}
-          <div className={styles.sliderFieldGroup}>
-            <div className={styles.sliderLabelRow}>
-              <label className={styles.fieldLabel}>Opacity</label>
-              <span className={styles.sliderValueBadge}>{selectedLayer.opacity || 100}%</span>
-            </div>
-            <input
-              type="range"
-              min="5"
-              max="100"
-              value={selectedLayer.opacity || 100}
-              onChange={(e) =>
-                onUpdateLayer(selectedLayer.id, { opacity: parseInt(e.target.value, 10) }, true)
-              }
-              className={styles.rangeTrack}
-            />
-          </div>
-
-          {/* Professional Object Rotation */}
-          <LayerRotationSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
-          {/* Alignment to Canvas */}
-          <LayerAlignmentSection
-            layer={selectedLayer}
-            onUpdateLayer={onUpdateLayer}
-            currentWidth={currentWidth}
-            currentHeight={currentHeight}
+      {/* Dimensions: Width & Height */}
+      <div className={styles.gridTwoCols}>
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Width (px)</label>
+          <input
+            type="number"
+            min="10"
+            max="8000"
+            value={selectedLayer.width || 100}
+            onChange={(e) => {
+              const newW = Math.max(10, parseInt(e.target.value, 10) || 10);
+              const ratio = (selectedLayer.originalWidth && selectedLayer.originalHeight)
+                ? selectedLayer.originalWidth / selectedLayer.originalHeight
+                : (selectedLayer.width / (selectedLayer.height || 1));
+              const newH = selectedLayer.lockAspect ? Math.round(newW / ratio) : selectedLayer.height;
+              onUpdateLayer(selectedLayer.id, { width: newW, height: newH }, true);
+            }}
+            className={styles.numberInput}
           />
+        </div>
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Height (px)</label>
+          <input
+            type="number"
+            min="10"
+            max="8000"
+            value={selectedLayer.height || 100}
+            onChange={(e) => {
+              const newH = Math.max(10, parseInt(e.target.value, 10) || 10);
+              const ratio = (selectedLayer.originalWidth && selectedLayer.originalHeight)
+                ? selectedLayer.originalWidth / selectedLayer.originalHeight
+                : (selectedLayer.width / (selectedLayer.height || 1));
+              const newW = selectedLayer.lockAspect ? Math.round(newH * ratio) : selectedLayer.width;
+              onUpdateLayer(selectedLayer.id, { width: newW, height: newH }, true);
+            }}
+            className={styles.numberInput}
+          />
+        </div>
+      </div>
 
-          {/* Lock / Unlock Toggle */}
-          <LayerLockSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
+      {/* Position X and Y */}
+      <div className={styles.gridTwoCols}>
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Position X</label>
+          <input
+            type="number"
+            value={selectedLayer.x || 0}
+            onChange={(e) =>
+              onUpdateLayer(selectedLayer.id, { x: parseInt(e.target.value, 10) || 0 }, true)
+            }
+            className={styles.numberInput}
+          />
+        </div>
+        <div className={styles.fieldGroup}>
+          <label className={styles.fieldLabel}>Position Y</label>
+          <input
+            type="number"
+            value={selectedLayer.y || 0}
+            onChange={(e) =>
+              onUpdateLayer(selectedLayer.id, { y: parseInt(e.target.value, 10) || 0 }, true)
+            }
+            className={styles.numberInput}
+          />
+        </div>
+      </div>
 
-          {/* Professional Object Rotation */}
-          <LayerRotationSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
+      {/* Opacity Slider */}
+      <div className={styles.sliderFieldGroup}>
+        <div className={styles.sliderLabelRow}>
+          <label className={styles.fieldLabel}>Opacity</label>
+          <span className={styles.sliderValueBadge}>{selectedLayer.opacity || 100}%</span>
+        </div>
+        <input
+          type="range"
+          min="5"
+          max="100"
+          value={selectedLayer.opacity || 100}
+          onChange={(e) =>
+            onUpdateLayer(selectedLayer.id, { opacity: parseInt(e.target.value, 10) }, true)
+          }
+          className={styles.rangeTrack}
+        />
+      </div>
 
-          {/* Photoshop-Style Path Section (Edit Points, Convert to Path, Boolean Ops) */}
-          {selectedLayer.type === 'shape' && (
-            <div className={styles.propertySection} data-testid="shape-path-section" style={{ marginTop: 12 }}>
-              <div className={styles.sliderLabelRow}>
-                <label className={styles.fieldLabel} style={{ marginBottom: 0, fontWeight: 600 }}>
-                  Path
-                </label>
-              </div>
-              <div className={styles.pathActionButtonsRow}>
-                <button
-                  type="button"
-                  className={styles.pathActionBtn}
-                  onClick={() => {
-                    if (onSelectTool) {
-                      onSelectTool('pen');
-                    }
-                  }}
-                  title="Edit anchor points directly on canvas with Pen Tool"
-                  data-testid="btn-edit-points"
-                >
-                  <PenTool size={13} color="#b8b8b8" />
-                  <span>Edit Points</span>
-                </button>
-                <button
-                  type="button"
-                  className={styles.pathActionBtn}
-                  onClick={() => {
-                    const points = convertShapeLayerToVectorPoints(selectedLayer);
-                    const pathData = generateSvgPath(points, true);
-                    onUpdateLayer(
-                      selectedLayer.id,
-                      {
-                        shapeType: 'custom-path',
-                        points,
-                        pathData,
-                      },
-                      true
-                    );
-                    if (onSelectTool) {
-                      onSelectTool('pen');
-                    }
-                  }}
-                  title="Convert shape primitive to editable vector path"
-                  data-testid="btn-convert-to-path"
-                >
-                  <Spline size={13} color="#b8b8b8" />
-                  <span>Convert to Path</span>
-                </button>
-              </div>
-              <div className={styles.booleanOpsRow}>
-                <button type="button" className={styles.booleanOpBtn} title="Combine Shapes" data-testid="btn-path-combine">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <rect x="1" y="1" width="9" height="9" rx="1" />
-                    <rect x="6" y="6" width="9" height="9" rx="1" />
-                  </svg>
-                </button>
-                <button type="button" className={styles.booleanOpBtn} title="Subtract Front Shape" data-testid="btn-path-subtract">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <rect x="1" y="1" width="9" height="9" rx="1" />
-                    <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
-                  </svg>
-                </button>
-                <button type="button" className={styles.booleanOpBtn} title="Intersect Shape Areas" data-testid="btn-path-intersect">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <rect x="1" y="1" width="9" height="9" rx="1" strokeDasharray="2 2" />
-                    <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
-                    <rect x="6" y="6" width="4" height="4" fill="currentColor" opacity="0.3" />
-                  </svg>
-                </button>
-                <button type="button" className={styles.booleanOpBtn} title="Exclude Overlapping Shapes" data-testid="btn-path-exclude">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <rect x="1" y="1" width="9" height="9" rx="1" />
-                    <rect x="6" y="6" width="9" height="9" rx="1" />
-                    <rect x="6" y="6" width="4" height="4" fill="#cbd5e1" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-          )}
+      {/* Professional Object Rotation */}
+      <LayerRotationSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
+      {/* Alignment to Canvas */}
+      <LayerAlignmentSection
+        layer={selectedLayer}
+        onUpdateLayer={onUpdateLayer}
+        currentWidth={currentWidth}
+        currentHeight={currentHeight}
+      />
 
-          {/* Layer Actions */}
-          <div className={styles.layerActionButtonsRow}>
-            {onDuplicateLayer && (
-              <button
-                type="button"
-                className={styles.secondaryActionBtn}
-                onClick={() => onDuplicateLayer(selectedLayer.id)}
-              >
-                <Copy size={13} />
-                <span>Duplicate Layer</span>
-              </button>
-            )}
-            {onDeleteLayer && (
-              <button
-                type="button"
-                className={`${styles.secondaryActionBtn} ${styles.deleteActionBtn}`}
-                onClick={() => onDeleteLayer(selectedLayer.id)}
-              >
-                <Trash2 size={13} />
-                <span>Delete Layer</span>
-              </button>
-            )}
+      {/* Lock / Unlock Toggle */}
+      <LayerLockSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
+
+      {/* Professional Object Rotation */}
+      <LayerRotationSection layer={selectedLayer} onUpdateLayer={onUpdateLayer} />
+
+      {/* Photoshop-Style Path Section (Edit Points, Convert to Path, Boolean Ops) */}
+      {selectedLayer.type === 'shape' && (
+        <div className={styles.propertySection} data-testid="shape-path-section" style={{ marginTop: 12 }}>
+          <div className={styles.sliderLabelRow}>
+            <label className={styles.fieldLabel} style={{ marginBottom: 0, fontWeight: 600 }}>
+              Path
+            </label>
+          </div>
+          <div className={styles.pathActionButtonsRow}>
+            <button
+              type="button"
+              className={styles.pathActionBtn}
+              onClick={() => {
+                if (onSelectTool) {
+                  onSelectTool('pen');
+                }
+              }}
+              title="Edit anchor points directly on canvas with Pen Tool"
+              data-testid="btn-edit-points"
+            >
+              <PenTool size={13} color="#b8b8b8" />
+              <span>Edit Points</span>
+            </button>
+            <button
+              type="button"
+              className={styles.pathActionBtn}
+              onClick={() => {
+                const points = convertShapeLayerToVectorPoints(selectedLayer);
+                const pathData = generateSvgPath(points, true);
+                onUpdateLayer(
+                  selectedLayer.id,
+                  {
+                    shapeType: 'custom-path',
+                    points,
+                    pathData,
+                  },
+                  true
+                );
+                if (onSelectTool) {
+                  onSelectTool('pen');
+                }
+              }}
+              title="Convert shape primitive to editable vector path"
+              data-testid="btn-convert-to-path"
+            >
+              <Spline size={13} color="#b8b8b8" />
+              <span>Convert to Path</span>
+            </button>
+          </div>
+          <div className={styles.booleanOpsRow}>
+            <button type="button" className={styles.booleanOpBtn} title="Combine Shapes" data-testid="btn-path-combine">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="1" y="1" width="9" height="9" rx="1" />
+                <rect x="6" y="6" width="9" height="9" rx="1" />
+              </svg>
+            </button>
+            <button type="button" className={styles.booleanOpBtn} title="Subtract Front Shape" data-testid="btn-path-subtract">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="1" y="1" width="9" height="9" rx="1" />
+                <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
+              </svg>
+            </button>
+            <button type="button" className={styles.booleanOpBtn} title="Intersect Shape Areas" data-testid="btn-path-intersect">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="1" y="1" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                <rect x="6" y="6" width="9" height="9" rx="1" strokeDasharray="2 2" />
+                <rect x="6" y="6" width="4" height="4" fill="currentColor" opacity="0.3" />
+              </svg>
+            </button>
+            <button type="button" className={styles.booleanOpBtn} title="Exclude Overlapping Shapes" data-testid="btn-path-exclude">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <rect x="1" y="1" width="9" height="9" rx="1" />
+                <rect x="6" y="6" width="9" height="9" rx="1" />
+                <rect x="6" y="6" width="4" height="4" fill="#cbd5e1" />
+              </svg>
+            </button>
           </div>
         </div>
+      )}
+
+      {/* Layer Actions */}
+      <div className={styles.layerActionButtonsRow}>
+        {onDuplicateLayer && (
+          <button
+            type="button"
+            className={styles.secondaryActionBtn}
+            onClick={() => onDuplicateLayer(selectedLayer.id)}
+          >
+            <Copy size={13} />
+            <span>Duplicate Layer</span>
+          </button>
+        )}
+        {onDeleteLayer && (
+          <button
+            type="button"
+            className={`${styles.secondaryActionBtn} ${styles.deleteActionBtn}`}
+            onClick={() => onDeleteLayer(selectedLayer.id)}
+          >
+            <Trash2 size={13} />
+            <span>Delete Layer</span>
+          </button>
+        )}
+      </div>
+    </div>
   );
 
   // ---------------------------------------------------------------------------

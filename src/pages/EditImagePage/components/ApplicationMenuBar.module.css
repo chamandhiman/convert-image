@@ -463,3 +463,85 @@
   background-color: #505050 !important;
   color: #ffffff !important;
 }
+
+/* ============================================================================
+   MOBILE WORKSPACE HEADER (<= 768px) — Desktop unchanged
+   ============================================================================ */
+@media (max-width: 768px) {
+  .menuBar {
+    height: auto;
+    min-height: 68px;
+    max-height: none;
+    flex-wrap: wrap;
+    padding: 4px 8px;
+    gap: 4px;
+  }
+
+  .leftSection {
+    display: contents;
+  }
+
+  .hamburgerBtn {
+    order: 1;
+    width: 34px;
+    height: 34px;
+  }
+
+  .brandLogoWrap {
+    order: 2;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .brandSubText {
+    display: none;
+  }
+
+  .vSeparator {
+    display: none;
+  }
+
+  .rightSection {
+    order: 3;
+    gap: 4px;
+  }
+
+  .menusTrack {
+    order: 4;
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: visible;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 2px 0;
+    gap: 2px;
+    border-top: 1px solid var(--ed-border, #303030);
+  }
+
+  .menusTrack::-webkit-scrollbar {
+    display: none;
+  }
+
+  .menuButton {
+    padding: 6px 9px;
+    font-size: 0.78rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .dropdownPopover {
+    position: fixed;
+    left: 8px !important;
+    right: 8px !important;
+    top: 74px !important;
+    max-width: calc(100vw - 16px);
+    max-height: 65dvh;
+    overflow-y: auto;
+    z-index: 3000;
+  }
+
+  .dropdownItem {
+    min-height: 36px;
+    font-size: 0.84rem;
+  }
+}

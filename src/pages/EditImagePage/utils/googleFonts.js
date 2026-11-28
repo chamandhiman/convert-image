@@ -699,7 +699,6 @@ export function loadGoogleFont(fontFamily) {
         link.href = buildGoogleFontHref(cleanName);
         link.onload = triggerFontsLoad;
         link.onerror = () => {
-          loadedFontFamilies.add(cleanName);
           fontLoadPromises.delete(cleanName);
           resolve(false);
         };
@@ -709,7 +708,6 @@ export function loadGoogleFont(fontFamily) {
       }
     } catch (err) {
       console.warn(`[GoogleFonts] Failed to load ${cleanName}:`, err);
-      loadedFontFamilies.add(cleanName);
       fontLoadPromises.delete(cleanName);
       resolve(false);
     }

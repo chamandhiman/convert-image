@@ -334,3 +334,4 @@ export function applySpotHealingToImageData(
 
   return true;
 }
+

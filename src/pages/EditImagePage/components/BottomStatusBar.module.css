@@ -330,3 +330,10 @@
   color: var(--ed-text-primary, #0f172a);
   border-color: var(--ed-border-strong, #cbd5e1);
 }
+
+@media (max-width: 768px) {
+  .statItem,
+  .statDivider {
+    display: none;
+  }
+}

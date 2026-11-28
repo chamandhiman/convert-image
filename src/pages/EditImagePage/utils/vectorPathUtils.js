@@ -191,13 +191,13 @@ export function findClosestSegment(points, px, py, closed = true, threshold = 16
     const hasCp1 = Boolean(p2.cp1 && (p2.cp1.x !== p2.x || p2.cp1.y !== p2.y));
 
     if (hasCp2 || hasCp1) {
-      // Curved segment: sample 16 points along the cubic Bézier curve
+      // Curved segment: sample 32 points along the cubic Bézier curve
       const c1x = hasCp2 ? p1.cp2.x : p1.x;
       const c1y = hasCp2 ? p1.cp2.y : p1.y;
       const c2x = hasCp1 ? p2.cp1.x : p2.x;
       const c2y = hasCp1 ? p2.cp1.y : p2.y;
 
-      const steps = 16;
+      const steps = 32;
       for (let s = 1; s < steps; s++) {
         const t = s / steps;
         const mt = 1 - t;

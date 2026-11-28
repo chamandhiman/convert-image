@@ -5,7 +5,6 @@ import {
   Image as ImageIcon,
   UploadCloud,
   Smartphone,
-  Monitor,
 } from 'lucide-react';
 import { isExternalFileDrag, extractFilesFromEvent } from '@/utils/dragDropHelpers';
 import { NewProjectModal } from './NewProjectModal';
@@ -98,14 +97,6 @@ export function WelcomeScreen({
       width: 1640,
       height: 664,
       icon: <FacebookIcon size={16} />,
-    },
-    {
-      id: 'custom-size',
-      name: 'Custom Size',
-      dims: 'W × H',
-      width: null,
-      height: null,
-      icon: <Monitor size={16} color="#b8b8b8" />,
     },
   ];
 
@@ -248,17 +239,17 @@ export function WelcomeScreen({
           <p className={styles.supportedFormatsText}>
             Supports PSD, JPG, PNG, WEBP, GIF, BMP, SVG and AVIF.
           </p>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            className={styles.hiddenInput}
-            accept=".psd,image/vnd.adobe.photoshop,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/svg+xml,image/avif,image/x-icon,.jpg,.jpeg,.png,.webp,.gif,.bmp,.svg,.avif,.ico"
-            multiple
-            onChange={handleFileInputChange}
-            data-testid="welcome-file-input"
-          />
         </div>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          className={styles.hiddenInput}
+          accept=".psd,image/vnd.adobe.photoshop,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/svg+xml,image/avif,image/x-icon,.jpg,.jpeg,.png,.webp,.gif,.bmp,.svg,.avif,.ico"
+          multiple
+          onChange={handleFileInputChange}
+          data-testid="welcome-file-input"
+        />
 
         {/* BOTTOM: Small, Compact Social Media Presets */}
         <div className={styles.presetsSection}>

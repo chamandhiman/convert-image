@@ -55,6 +55,22 @@
   position: relative;
 }
 
+@media (max-width: 768px) {
+  .documentTabsBar {
+    height: 32px;
+    min-height: 32px;
+    max-height: 32px;
+  }
+
+  .docTab {
+    min-width: 82px;
+    max-width: 145px;
+    height: 26px;
+    padding: 0 7px;
+    font-size: 0.72rem;
+  }
+}
+
 .docTab:hover {
   background-color: var(--ed-bg-hover, #505050);
   color: var(--ed-text-primary, #ffffff);
