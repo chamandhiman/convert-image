@@ -51,6 +51,7 @@ import {
 } from './utils/typographyEngine';
 import { VectorTextRenderer } from './components/VectorTextRenderer';
 import { WarpTextModal } from './components/WarpTextModal';
+import { LayerStyleSvgDefs, hasSvgLayerEffects } from './components/LayerStyleSvgDefs';
 import {
   parseHexColor,
   stampBrushDab,
@@ -2039,28 +2040,152 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         lineHeight: prev.lineHeight,
         width: prev.width,
         autoWidth: prev.autoWidth,
-        maxCanvasWidth: Math.max(100, (currentWidth || 1000) - prev.x - 20),
       });
       const updated = {
         ...prev,
         text: val,
-        width: prev.autoWidth ? Math.max(textDims.width, 24) : prev.width,
-        height: Math.max(textDims.height, Math.round(prev.fontSize * 1.2)),
+        width: prev.autoWidth ? Math.max(textDims.width, 40) : prev.width,
+        height: textDims.height,
       };
       activeTextDraftRef.current = updated;
       return updated;
     });
   }, [currentWidth]);
 
+  // Recalculate active draft & text layer bounds whenever web fonts finish loading
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.fonts?.addEventListener) return;
+    const handleFontsLoaded = () => {
+      const draft = activeTextDraftRef.current;
+      if (draft && draft.textMode !== 'vertical' && draft.textMode !== 'path' && draft.textMode !== 'shape') {
+        const dims = calculateTextDimensions(draft.text || 'M', {
+          fontSize: draft.fontSize,
+          fontFamily: draft.fontFamily,
+          fontWeight: draft.fontWeight,
+          fontStyle: draft.fontStyle,
+          letterSpacing: draft.letterSpacing,
+          lineHeight: draft.lineHeight,
+          width: draft.width,
+          autoWidth: draft.autoWidth,
+        });
+        const nextW = draft.autoWidth ? Math.max(dims.width, 40) : draft.width;
+        if (nextW !== draft.width || dims.height !== draft.height) {
+          const nextDraft = { ...draft, width: nextW, height: dims.height };
+          activeTextDraftRef.current = nextDraft;
+          setActiveTextDraft(nextDraft);
+        }
+      }
+      const current = layersRef.current || [];
+      let changed = false;
+      const nextLayers = current.map((l) => {
+        if (l.type !== 'text') return l;
+        const mode = l.textMode || (l.orientation === 'vertical' ? 'vertical' : 'horizontal');
+        if (mode === 'vertical' || mode === 'path' || mode === 'shape') return l;
+        const dims = calculateTextDimensions(l.text || 'M', {
+          fontSize: l.fontSize,
+          fontFamily: l.fontFamily,
+          fontWeight: l.fontWeight,
+          fontStyle: l.fontStyle,
+          letterSpacing: l.letterSpacing,
+          lineHeight: l.lineHeight,
+          width: l.width,
+          autoWidth: l.autoWidth,
+        });
+        const nextW = l.autoWidth ? Math.max(dims.width, 40) : l.width;
+        if (nextW !== l.width || dims.height !== l.height) {
+          changed = true;
+          return { ...l, width: nextW, height: dims.height };
+        }
+        return l;
+      });
+      if (changed) {
+        layersRef.current = nextLayers;
+        setLayers(nextLayers);
+      }
+    };
+    document.fonts.addEventListener('loadingdone', handleFontsLoaded);
+    return () => document.fonts.removeEventListener('loadingdone', handleFontsLoaded);
+  }, []);
+
+  // Ensure draft bounds stay synchronized on the next animation frame after any typography change
+  useEffect(() => {
+    const draft = activeTextDraftRef.current;
+    if (!draft) return;
+    const mode = draft.textMode || (draft.orientation === 'vertical' ? 'vertical' : 'horizontal');
+    if (mode === 'vertical' || mode === 'path' || mode === 'shape') return;
+    const rafId = requestAnimationFrame(() => {
+      const latest = activeTextDraftRef.current;
+      if (!latest) return;
+      const dims = calculateTextDimensions(latest.text || 'M', {
+        fontSize: latest.fontSize,
+        fontFamily: latest.fontFamily,
+        fontWeight: latest.fontWeight,
+        fontStyle: latest.fontStyle,
+        letterSpacing: latest.letterSpacing,
+        lineHeight: latest.lineHeight,
+        width: latest.width,
+        autoWidth: latest.autoWidth,
+      });
+      const nextW = latest.autoWidth ? Math.max(dims.width, 40) : latest.width;
+      if (nextW !== latest.width || dims.height !== latest.height) {
+        const nextDraft = { ...latest, width: nextW, height: dims.height };
+        activeTextDraftRef.current = nextDraft;
+        setActiveTextDraft(nextDraft);
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    activeTextDraft?.text,
+    activeTextDraft?.fontSize,
+    activeTextDraft?.fontFamily,
+    activeTextDraft?.fontWeight,
+    activeTextDraft?.fontStyle,
+    activeTextDraft?.letterSpacing,
+    activeTextDraft?.lineHeight,
+    activeTextDraft?.autoWidth,
+  ]);
+
   const handleUpdateTextSettings = useCallback((updater) => {
     setTextSettings((prev) => {
       const next = typeof updater === 'function' ? updater(prev) : updater;
-      if (activeTextDraftRef.current) {
-        setActiveTextDraft((d) => (d ? { ...d, ...next } : null));
-        activeTextDraftRef.current = activeTextDraftRef.current ? { ...activeTextDraftRef.current, ...next } : null;
+      if (next.fontFamily && next.fontFamily !== prev.fontFamily) {
+        loadGoogleFont(next.fontFamily);
       }
       return next;
     });
+
+    if (activeTextDraftRef.current) {
+      setActiveTextDraft((prevDraft) => {
+        if (!prevDraft) return null;
+        const next = typeof updater === 'function' ? updater(prevDraft) : updater;
+        const mergedDraft = { ...prevDraft, ...next };
+        const draftMode = mergedDraft.textMode || (mergedDraft.orientation === 'vertical' ? 'vertical' : 'horizontal');
+        if (draftMode === 'vertical') {
+          const vDims = computeVerticalTextLayout(mergedDraft.text || 'M', mergedDraft);
+          mergedDraft.width = vDims.width;
+          if (mergedDraft.autoHeight !== false && !mergedDraft.isParagraph) {
+            mergedDraft.height = vDims.height;
+          }
+        } else if (draftMode !== 'path' && draftMode !== 'shape') {
+          const reDims = calculateTextDimensions(mergedDraft.text || 'M', {
+            fontSize: mergedDraft.fontSize,
+            fontFamily: mergedDraft.fontFamily,
+            fontWeight: mergedDraft.fontWeight,
+            fontStyle: mergedDraft.fontStyle,
+            letterSpacing: mergedDraft.letterSpacing,
+            lineHeight: mergedDraft.lineHeight,
+            width: mergedDraft.width,
+            autoWidth: mergedDraft.autoWidth,
+          });
+          if (mergedDraft.autoWidth) {
+            mergedDraft.width = Math.max(reDims.width, 40);
+          }
+          mergedDraft.height = reDims.height;
+        }
+        activeTextDraftRef.current = mergedDraft;
+        return mergedDraft;
+      });
+    }
   }, []);
 
   const handleOpenWarpModal = useCallback((layerId) => {
@@ -2113,8 +2238,60 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       }
 
       if (activeTextDraftRef.current && (!id || id === 'draft' || id === activeTextDraftRef.current.id)) {
-        setActiveTextDraft((d) => (d ? { ...d, ...updates } : null));
-        activeTextDraftRef.current = activeTextDraftRef.current ? { ...activeTextDraftRef.current, ...updates } : null;
+        const currentDraft = activeTextDraftRef.current;
+        const mergedDraft = { ...currentDraft, ...updates };
+        const draftMode = mergedDraft.textMode || (mergedDraft.orientation === 'vertical' ? 'vertical' : 'horizontal');
+        if (draftMode === 'vertical') {
+          const vDims = computeVerticalTextLayout(mergedDraft.text || 'M', mergedDraft);
+          mergedDraft.width = updates.width !== undefined ? updates.width : vDims.width;
+          if (mergedDraft.autoHeight !== false && !mergedDraft.isParagraph && updates.height === undefined) {
+            mergedDraft.height = vDims.height;
+          }
+        } else if (draftMode !== 'path' && draftMode !== 'shape') {
+          const reDims = calculateTextDimensions(mergedDraft.text || 'M', {
+            fontSize: mergedDraft.fontSize,
+            fontFamily: mergedDraft.fontFamily,
+            fontWeight: mergedDraft.fontWeight,
+            fontStyle: mergedDraft.fontStyle,
+            letterSpacing: mergedDraft.letterSpacing,
+            lineHeight: mergedDraft.lineHeight,
+            width: mergedDraft.width,
+            autoWidth: mergedDraft.autoWidth,
+          });
+          if (mergedDraft.autoWidth) {
+            mergedDraft.width = Math.max(reDims.width, 40);
+          }
+          mergedDraft.height = reDims.height;
+        }
+        setActiveTextDraft(mergedDraft);
+        activeTextDraftRef.current = mergedDraft;
+
+        if (updates.fontFamily) {
+          const requestedFont = updates.fontFamily;
+          loadGoogleFont(requestedFont).then((ok) => {
+            if (!ok || !activeTextDraftRef.current || activeTextDraftRef.current.fontFamily !== requestedFont) return;
+            const latestDraft = activeTextDraftRef.current;
+            const latestMode = latestDraft.textMode || (latestDraft.orientation === 'vertical' ? 'vertical' : 'horizontal');
+            if (latestMode === 'vertical' || latestMode === 'path' || latestMode === 'shape') return;
+            const fontDims = calculateTextDimensions(latestDraft.text || 'M', {
+              fontSize: latestDraft.fontSize,
+              fontFamily: latestDraft.fontFamily,
+              fontWeight: latestDraft.fontWeight,
+              fontStyle: latestDraft.fontStyle,
+              letterSpacing: latestDraft.letterSpacing,
+              lineHeight: latestDraft.lineHeight,
+              width: latestDraft.width,
+              autoWidth: latestDraft.autoWidth,
+            });
+            const nextDraft = {
+              ...latestDraft,
+              ...(latestDraft.autoWidth ? { width: Math.max(fontDims.width, 40) } : {}),
+              height: fontDims.height,
+            };
+            activeTextDraftRef.current = nextDraft;
+            setActiveTextDraft(nextDraft);
+          });
+        }
         return;
       }
 
@@ -2222,11 +2399,25 @@ export function EditImagePage({ embedded, embeddedOnly }) {
           setTextSettings((prev) => ({ ...prev, fontFamily: recommendedFont }));
         }
         if (activeTextDraftRef.current) {
-          setActiveTextDraft((prev) => (prev ? { ...prev, fontFamily: recommendedFont } : prev));
-          activeTextDraftRef.current = {
-            ...activeTextDraftRef.current,
+          const prevDraft = activeTextDraftRef.current;
+          const reDims = calculateTextDimensions(prevDraft.text || 'M', {
+            fontSize: prevDraft.fontSize,
             fontFamily: recommendedFont,
+            fontWeight: prevDraft.fontWeight,
+            fontStyle: prevDraft.fontStyle,
+            letterSpacing: prevDraft.letterSpacing,
+            lineHeight: prevDraft.lineHeight,
+            width: prevDraft.width,
+            autoWidth: prevDraft.autoWidth,
+          });
+          const updatedDraft = {
+            ...prevDraft,
+            fontFamily: recommendedFont,
+            ...(prevDraft.autoWidth ? { width: Math.max(reDims.width, 40) } : {}),
+            height: reDims.height,
           };
+          setActiveTextDraft(updatedDraft);
+          activeTextDraftRef.current = updatedDraft;
         }
       }
     },
@@ -8458,19 +8649,31 @@ export function EditImagePage({ embedded, embeddedOnly }) {
 
       const isVerticalTool = activeTool === 'text-vertical' || activeTool === 'text-mask-v';
       const isMaskTool = activeTool === 'text-mask-h' || activeTool === 'text-mask-v';
+      const activeFont = textSettings.fontFamily || DEFAULT_TEXT_STYLE.fontFamily;
       const defaultFontSize = isParagraph && !isVerticalTool ? 16 : DEFAULT_TEXT_STYLE.fontSize;
+      const initialPointDims = !isParagraph && !isVerticalTool
+        ? calculateTextDimensions('M', {
+            fontSize: defaultFontSize,
+            fontFamily: activeFont,
+            fontWeight: 'bold',
+            fontStyle: DEFAULT_TEXT_STYLE.fontStyle,
+            letterSpacing: DEFAULT_TEXT_STYLE.letterSpacing,
+            lineHeight: DEFAULT_TEXT_STYLE.lineHeight,
+            autoWidth: true,
+          })
+        : null;
       const defaultWidth = isVerticalTool
         ? 56
         : isParagraph
           ? Math.max(120, w)
-          : 260;
+          : Math.max(48, initialPointDims?.width || 48);
       const defaultHeight = isVerticalTool
         ? isParagraph
           ? Math.max(140, h)
           : 260
         : isParagraph
           ? Math.max(60, h)
-          : Math.round(defaultFontSize * 1.5);
+          : Math.max(36, initialPointDims?.height || Math.round(defaultFontSize * 1.5));
 
       const posX = Math.max(0, Math.min(Math.max(0, (currentWidth || 800) - 40), minX));
       const posY = Math.max(0, Math.min(Math.max(0, (currentHeight || 600) - 20), minY));
@@ -8489,7 +8692,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         width: defaultWidth,
         height: defaultHeight,
         autoWidth: !isParagraph && !isVerticalTool,
-        fontFamily: DEFAULT_TEXT_STYLE.fontFamily,
+        fontFamily: activeFont,
         fontSize: defaultFontSize,
         fontWeight: isParagraph ? 'normal' : 'bold',
         fontStyle: DEFAULT_TEXT_STYLE.fontStyle,
@@ -8590,10 +8793,14 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       if (isShift) {
         // Shift + Drag: Add to existing selection
         const merged = Array.from(new Set([...prevIds, ...matchedIds]));
+        selectedLayerIdsRef.current = merged;
+        selectedLayerIdRef.current = merged[merged.length - 1] || null;
         setSelectedLayerIds(merged);
         setSelectedLayerId(merged[merged.length - 1] || null);
       } else {
         // Drag without Shift: replace selection
+        selectedLayerIdsRef.current = matchedIds;
+        selectedLayerIdRef.current = matchedIds[matchedIds.length - 1] || null;
         setSelectedLayerIds(matchedIds);
         setSelectedLayerId(matchedIds[matchedIds.length - 1] || null);
       }
@@ -10260,12 +10467,13 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       // Clicked on a non-text layer with Text tool: let event bubble to stage to create new text layer
       return;
     }
-    e.stopPropagation();
     if (activeTab === 'erase') return;
     if (editingTextLayerId === layerId && action === 'move') return;
 
     const layer = layersRef.current.find((l) => l.id === layerId);
-    if (!layer || layer.hidden || layer.locked) return;
+    if (!layer || layer.hidden || layer.locked || (layer.id === 'background' && layersRef.current.length > 1)) return;
+
+    e.stopPropagation();
 
     const isAlreadySelected = selectedLayerIds.includes(layerId);
     const isMultiModifier = Boolean(e.ctrlKey || e.metaKey || e.shiftKey);
@@ -12325,6 +12533,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                         ))}
                       </defs>
                     </svg>
+                    <LayerStyleSvgDefs layers={layers} />
 
                     {/* =======================================================
                       Unified Layers Stack (Rendered in Natural Bottom-to-Top Order)
@@ -12337,25 +12546,9 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                           ? layers.slice(0, index).reverse().find((l) => !l.clippingMask)
                           : null;
 
-                      const filterParts = [];
-                      if (layer.styles?.dropShadow?.enabled) {
-                        const ds = layer.styles.dropShadow;
-                        const rad = ((ds.angle ?? 90) * Math.PI) / 180;
-                        const dx = Math.round(Math.cos(rad) * (ds.distance ?? 5));
-                        const dy = Math.round(Math.sin(rad) * (ds.distance ?? 5));
-                        filterParts.push(`drop-shadow(${dx}px ${dy}px ${ds.blur ?? 10}px ${ds.color || 'rgba(0,0,0,0.5)'})`);
-                      }
-                      if (layer.styles?.outerGlow?.enabled) {
-                        const og = layer.styles.outerGlow;
-                        filterParts.push(`drop-shadow(0px 0px ${og.blur ?? 15}px ${og.color || '#ffd700'})`);
-                      }
-                      if (layer.styles?.stroke?.enabled) {
-                        const st = layer.styles.stroke;
-                        const sz = Math.min(20, Math.max(1, st.size ?? 3));
-                        const col = st.color || '#000000';
-                        filterParts.push(`drop-shadow(${sz}px 0 0 ${col}) drop-shadow(-${sz}px 0 0 ${col}) drop-shadow(0 ${sz}px 0 ${col}) drop-shadow(0 -${sz}px 0 ${col})`);
-                      }
-                      const effectiveFilter = filterParts.length > 0 ? filterParts.join(' ') : undefined;
+                      const effectiveFilter = hasSvgLayerEffects(layer.styles)
+                        ? `url(#layer-fx-${layer.id})`
+                        : undefined;
 
                       return (
                         <div
@@ -12395,9 +12588,10 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                                     : layer.locked
                                       ? 'default'
                                       : 'move',
-                            pointerEvents: (activeTab === 'erase' || ['brush', 'pencil', 'color-replacement', 'eraser', 'eyedropper', 'patch', 'spot-healing', 'text-on-path', 'text-in-shape'].includes(activeTool) || isCropTool || isPenTool || isSelectionTool) ? 'none' : 'auto',
+                            pointerEvents: (layer.locked || (layer.id === 'background' && layers.length > 1) || activeTab === 'erase' || ['brush', 'pencil', 'color-replacement', 'eraser', 'eyedropper', 'patch', 'spot-healing', 'text-on-path', 'text-in-shape'].includes(activeTool) || isCropTool || isPenTool || isSelectionTool) ? 'none' : 'auto',
                           }}
                           onClick={(e) => {
+                            if (layer.locked || (layer.id === 'background' && layers.length > 1) || Date.now() - lastMarqueeDragEndTimeRef.current < 250) return;
                             if (isCropTool || isSpacePressedRef.current || isSpaceHandActive || activeTool === 'hand' || isPanning) return;
                             if (justCreatedTextIdRef.current) {
                               e.stopPropagation();
@@ -12847,8 +13041,13 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                                         : 'transparent',
                                     letterSpacing: `${layer.letterSpacing || 0}px`,
                                     lineHeight: layer.lineHeight || 1.2,
-                                    wordBreak: 'break-word',
-                                    whiteSpace: 'pre-wrap',
+                                    wordBreak: layer.autoWidth ? 'normal' : 'break-word',
+                                    overflowWrap: layer.autoWidth ? 'normal' : 'break-word',
+                                    whiteSpace: layer.autoWidth ? 'pre' : 'pre-wrap',
+                                    width: '100%',
+                                    height: '100%',
+                                    overflow: 'hidden',
+                                    boxSizing: 'border-box',
                                     outline: 'none',
                                     border: '1px dashed rgba(59, 130, 246, 0.85)',
                                     boxShadow: 'none',
@@ -12889,12 +13088,12 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                                     textDecoration: layer.underline ? 'underline' : 'none',
                                     letterSpacing: `${layer.letterSpacing || 0}px`,
                                     lineHeight: layer.lineHeight || 1.2,
-                                    whiteSpace: 'pre-wrap',
-                                    wordBreak: 'break-word',
-                                    overflowWrap: 'break-word',
+                                    whiteSpace: layer.autoWidth ? 'pre' : 'pre-wrap',
+                                    wordBreak: layer.autoWidth ? 'normal' : 'break-word',
+                                    overflowWrap: layer.autoWidth ? 'normal' : 'break-word',
                                     userSelect: 'none',
                                     ...(layer.styles?.gradientOverlay?.enabled ? {
-                                      background: `#282828`,
+                                      background: `linear-gradient(${layer.styles.gradientOverlay.angle ?? 90}deg, ${layer.styles.gradientOverlay.color1 || '#ffffff'}, ${layer.styles.gradientOverlay.color2 || '#ec4899'})`,
                                       WebkitBackgroundClip: 'text',
                                       WebkitTextFillColor: 'transparent',
                                     } : {}),
@@ -13016,6 +13215,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                           className={styles.inlineEditTextarea}
                           style={{
                             width: '100%',
+                            height: activeTextDraft.height ? `${activeTextDraft.height}px` : '100%',
                             minHeight: '100%',
                             fontFamily: activeTextDraft.fontFamily ? `"${activeTextDraft.fontFamily}", "Noto Sans Devanagari", "Noto Sans Gurmukhi", sans-serif` : 'sans-serif',
                             fontSize: `${activeTextDraft.fontSize}px`,
@@ -13029,8 +13229,11 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                                 : 'transparent',
                             letterSpacing: `${activeTextDraft.letterSpacing || 0}px`,
                             lineHeight: activeTextDraft.lineHeight || 1.2,
-                            wordBreak: 'break-word',
-                            whiteSpace: 'pre-wrap',
+                            wordBreak: activeTextDraft.autoWidth ? 'normal' : 'break-word',
+                            overflowWrap: activeTextDraft.autoWidth ? 'normal' : 'break-word',
+                            whiteSpace: activeTextDraft.autoWidth ? 'pre' : 'pre-wrap',
+                            overflow: 'hidden',
+                            boxSizing: 'border-box',
                             outline: 'none',
                             border: '1px dashed rgba(59, 130, 246, 0.85)',
                             boxShadow: 'none',
@@ -13074,19 +13277,6 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                         }}
                       />
                     )}
-
-                    {/* Live Proposed Canvas Boundary Indicator (in Canvas Tab) */}
-                    {activeTab === 'canvas' &&
-                      (parseInt(canvasWidth, 10) !== currentWidth ||
-                        parseInt(canvasHeight, 10) !== currentHeight) && (
-                        <div
-                          className={styles.canvasProposedGuide}
-                          style={{
-                            width: parseInt(canvasWidth, 10) || currentWidth,
-                            height: parseInt(canvasHeight, 10) || currentHeight,
-                          }}
-                        />
-                      )}
 
                     {/* Interactive Shape Drawing Surface Overlay */}
                     {isShapeDrawingTool && (
@@ -13713,23 +13903,6 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                       </div>
                     )}
 
-                    {/* 4. MOVE TOOL: Multi-Layer Selection Combined Bounding Box */}
-                    {isMoveTool && multiSelectBounds && (
-                      <div
-                        className={styles.multiSelectionBounds}
-                        style={{
-                          left: multiSelectBounds.x,
-                          top: multiSelectBounds.y,
-                          width: multiSelectBounds.width,
-                          height: multiSelectBounds.height,
-                        }}
-                      >
-                        <div className={styles.multiSelectionLabel}>
-                          {selectedLayersList.length} Layers Selected
-                        </div>
-                      </div>
-                    )}
-
                     {/* 5. MOVE TOOL: Canvas Selection Marquee Box (Empty stage drag) */}
                     {isMoveTool && canvasMarquee && canvasMarquee.active && (
                       <div
@@ -14103,6 +14276,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
               sourceDocId={activeDocumentId}
               onTransferLayer={handleTransferLayerToActiveDoc}
               onDuplicateInto={setDuplicateIntoTargetLayer}
+              mobileOpenTab={mobilePanelTab}
+              onCloseMobilePanel={() => setMobilePanelTab(null)}
             />
           </div>
 
@@ -14126,6 +14301,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
               zoom={zoom}
               onZoomChange={setZoom}
               onFitScreen={handleFitScreen}
+              mobilePanelTab={mobilePanelTab}
+              onToggleMobilePanel={(tab) => setMobilePanelTab((p) => (p === tab ? null : tab))}
             />
           )}
         </div>

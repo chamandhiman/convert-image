@@ -420,6 +420,99 @@ export function applyLayerEffectsToCanvas(ctx, layer, bufferCanvas, x, y, width,
     fCtx.restore();
   }
 
+  // 4b. Inner Shadow, Inner Glow, Bevel & Emboss, Satin (clipped inside bufferCanvas alpha)
+  const needsInnerEffects =
+    styles?.innerShadow?.enabled ||
+    styles?.innerGlow?.enabled ||
+    styles?.bevelEmboss?.enabled ||
+    styles?.satin?.enabled;
+
+  if (needsInnerEffects) {
+    const invCanvas = document.createElement('canvas');
+    invCanvas.width = width;
+    invCanvas.height = height;
+    const iCtx = invCanvas.getContext('2d');
+    iCtx.fillStyle = '#000000';
+    iCtx.fillRect(0, 0, width, height);
+    iCtx.globalCompositeOperation = 'destination-out';
+    iCtx.drawImage(bufferCanvas, 0, 0);
+
+    const drawInsetFromInverted = (colorRgba, blurPx, dx, dy, compositeOp = 'source-over') => {
+      const fx = document.createElement('canvas');
+      fx.width = width;
+      fx.height = height;
+      const fxCtx = fx.getContext('2d');
+      fxCtx.shadowColor = colorRgba;
+      fxCtx.shadowBlur = Math.max(0, blurPx);
+      fxCtx.shadowOffsetX = dx + width * 2;
+      fxCtx.shadowOffsetY = dy;
+      fxCtx.drawImage(invCanvas, -width * 2, 0);
+      fxCtx.shadowColor = 'transparent';
+      fxCtx.globalCompositeOperation = 'destination-in';
+      fxCtx.drawImage(bufferCanvas, 0, 0);
+
+      fCtx.save();
+      fCtx.globalCompositeOperation = compositeOp;
+      fCtx.drawImage(fx, 0, 0);
+      fCtx.restore();
+    };
+
+    if (styles?.innerShadow?.enabled) {
+      const is = styles.innerShadow;
+      const rad = ((is.angle ?? 90) * Math.PI) / 180;
+      const dist = is.distance ?? 5;
+      const dx = Math.round(Math.cos(rad) * dist);
+      const dy = Math.round(Math.sin(rad) * dist);
+      const col = hexToRgba(is.color || '#000000', (is.opacity ?? 50) / 100);
+      drawInsetFromInverted(col, is.blur ?? 8, dx, dy, getCanvasCompositeOperation(is.blendMode));
+    }
+
+    if (styles?.innerGlow?.enabled) {
+      const ig = styles.innerGlow;
+      const col = hexToRgba(ig.color || '#ffffff', (ig.opacity ?? 60) / 100);
+      drawInsetFromInverted(col, ig.blur ?? 10, 0, 0, getCanvasCompositeOperation(ig.blendMode));
+    }
+
+    if (styles?.satin?.enabled) {
+      const sat = styles.satin;
+      const rad = ((sat.angle ?? 45) * Math.PI) / 180;
+      const dist = sat.distance ?? 10;
+      const dx = Math.round(Math.cos(rad) * dist);
+      const dy = Math.round(Math.sin(rad) * dist);
+      const satCanvas = document.createElement('canvas');
+      satCanvas.width = width;
+      satCanvas.height = height;
+      const sCtx = satCanvas.getContext('2d');
+      sCtx.drawImage(bufferCanvas, dx, dy);
+      sCtx.globalCompositeOperation = 'xor';
+      sCtx.drawImage(bufferCanvas, -dx, -dy);
+      sCtx.globalCompositeOperation = 'source-in';
+      sCtx.fillStyle = hexToRgba(sat.color || '#000000', (sat.opacity ?? 50) / 100);
+      sCtx.fillRect(0, 0, width, height);
+      sCtx.globalCompositeOperation = 'destination-in';
+      sCtx.drawImage(bufferCanvas, 0, 0);
+
+      fCtx.save();
+      fCtx.filter = `blur(${Math.max(1, Math.round((sat.size ?? 14) / 2))}px)`;
+      fCtx.globalCompositeOperation = getCanvasCompositeOperation(sat.blendMode);
+      fCtx.drawImage(satCanvas, 0, 0);
+      fCtx.restore();
+    }
+
+    if (styles?.bevelEmboss?.enabled) {
+      const be = styles.bevelEmboss;
+      const size = Math.max(1, be.size ?? 5);
+      const depthRatio = Math.min(2, Math.max(0.2, (be.depth ?? 100) / 100));
+      const rad = ((be.angle ?? 120) * Math.PI) / 180;
+      const dx = Math.round(Math.cos(rad) * size);
+      const dy = Math.round(Math.sin(rad) * size);
+      const hiCol = `rgba(255, 255, 255, ${Math.min(0.9, 0.55 * depthRatio)})`;
+      const shCol = `rgba(0, 0, 0, ${Math.min(0.9, 0.55 * depthRatio)})`;
+      drawInsetFromInverted(shCol, size, -dx, -dy, 'source-atop');
+      drawInsetFromInverted(hiCol, size, dx, dy, 'source-atop');
+    }
+  }
+
   // 5. Stroke Effect
   let strokeCanvas = null;
   if (styles?.stroke?.enabled) {

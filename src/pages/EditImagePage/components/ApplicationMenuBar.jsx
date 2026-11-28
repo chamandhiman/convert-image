@@ -42,8 +42,11 @@ import {
   FolderMinus,
   Moon,
   Sun,
+  MoreVertical,
+  Plus,
 } from 'lucide-react';
 import { FILTER_ITEMS } from './EditorTopBar';
+import { MobileHamburgerMenu, MobileWorkspaceMenu } from './MobileEditorMenus';
 import styles from './ApplicationMenuBar.module.css';
 
 export function ApplicationMenuBar({
@@ -141,6 +144,8 @@ export function ApplicationMenuBar({
   const [activeMenu, setActiveMenu] = useState(null);
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileWorkspaceOpen, setMobileWorkspaceOpen] = useState(false);
   const menuBarRef = useRef(null);
   const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
@@ -200,7 +205,14 @@ export function ApplicationMenuBar({
         <button
           type="button"
           className={styles.hamburgerBtn}
-          onClick={onOpenNavDrawer}
+          onClick={() => {
+            if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+              setMobileWorkspaceOpen(false);
+              setMobileMenuOpen((p) => !p);
+            } else {
+              onOpenNavDrawer?.();
+            }
+          }}
           title="Open Navigation Menu"
           aria-label="Application Menu"
           data-testid="hamburger-menu-btn"
@@ -1579,6 +1591,142 @@ export function ApplicationMenuBar({
           <span>Download</span>
         </button>
       </div>
+
+      {/* MOBILE-ONLY RIGHT CONTROLS: Dedicated New Document (+) & Three-Dot (⋮) Workspace Menu */}
+      <div className={styles.mobileRightControls}>
+        {onNewBlankCanvas && (
+          <button
+            type="button"
+            className={styles.mobileIconBtn}
+            onClick={onNewBlankCanvas}
+            title="New Document"
+            aria-label="New Document"
+            data-testid="mobile-new-doc-btn"
+          >
+            <Plus size={18} />
+          </button>
+        )}
+        <button
+          type="button"
+          className={styles.mobileIconBtn}
+          onClick={() => {
+            setMobileMenuOpen(false);
+            setMobileWorkspaceOpen((p) => !p);
+          }}
+          title="Workspace Controls"
+          aria-label="Workspace Controls"
+          aria-expanded={mobileWorkspaceOpen}
+          data-testid="mobile-workspace-menu-btn"
+        >
+          <MoreVertical size={18} />
+        </button>
+      </div>
+
+      <MobileHamburgerMenu
+        isOpen={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        hasImage={hasImage}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        canCopy={canCopy}
+        canPaste={canPaste}
+        canReset={canReset}
+        activeSelection={activeSelection}
+        selectedLayerId={selectedLayerId}
+        selectedLayerIds={selectedLayerIds}
+        isCurrentLayerClipped={isCurrentLayerClipped}
+        showRulers={showRulers}
+        showGuides={showGuides}
+        zoom={zoom}
+        onNewBlankCanvas={onNewBlankCanvas}
+        onTriggerUpload={onTriggerUpload}
+        onOpenFile={onOpenFile}
+        onSaveProject={onSaveProject}
+        onSaveProjectAs={onSaveProjectAs}
+        onExportPsd={onExportPsd}
+        onOpenExportAs={onOpenExportAs}
+        onAddImageLayer={onAddImageLayer}
+        onDownload={onDownload}
+        onResetOriginal={onResetOriginal}
+        onCloseDocument={onCloseDocument}
+        onUndo={onUndo}
+        onRedo={onRedo}
+        onCut={onCut}
+        onCopy={onCopy}
+        onCopyMerged={onCopyMerged}
+        onPaste={onPaste}
+        onFreeTransform={onFreeTransform}
+        onRotate90CW={onRotate90CW}
+        onRotate90CCW={onRotate90CCW}
+        onRotate180={onRotate180}
+        onFlipH={onFlipH}
+        onFlipV={onFlipV}
+        onSelectAll={onSelectAll}
+        onDeselect={onDeselect}
+        onInvertSelection={onInvertSelection}
+        onDeleteSelectedPixels={onDeleteSelectedPixels}
+        onConvertSelectionToMask={onConvertSelectionToMask}
+        onSelectAllLayers={onSelectAllLayers}
+        onDeselectLayers={onDeselectLayers}
+        onZoomChange={onZoomChange}
+        onFitScreen={onFitScreen}
+        onToggleRulers={onToggleRulers}
+        onToggleGuides={onToggleGuides}
+        onImageResolution={onImageResolution}
+        onCanvasBackground={onCanvasBackground}
+        onFlipCanvasH={onFlipCanvasH}
+        onFlipCanvasV={onFlipCanvasV}
+        onFitCanvasToContent={onFitCanvasToContent}
+        onTrimTransparent={onTrimTransparent}
+        onTrimWhite={onTrimWhite}
+        onTrimTopLeft={onTrimTopLeft}
+        onCropToSelection={onCropToSelection}
+        onCropToDocumentBounds={onCropToDocumentBounds}
+        onOpenAdjustment={onOpenAdjustment}
+        onShowImageInfo={onShowImageInfo}
+        onDuplicateDocument={onDuplicateDocument}
+        onAddBlankLayer={onAddBlankLayer}
+        onAddTextLayer={onAddTextLayer}
+        onAddShapeLayer={onAddShapeLayer}
+        onDuplicateLayer={onDuplicateLayer}
+        onDeleteLayer={onDeleteLayer}
+        onGroupSelected={onGroupSelected}
+        onUngroup={onUngroup}
+        onBringToFront={onBringToFront}
+        onMoveUp={onMoveUp}
+        onMoveDown={onMoveDown}
+        onSendToBack={onSendToBack}
+        onToggleClippingMask={onToggleClippingMask}
+        onAddLayerMask={onAddLayerMask}
+        onOpenBlendingOptions={onOpenBlendingOptions}
+        onMergeLayers={onMergeLayers}
+        onFlattenImage={onFlattenImage}
+        onToolSelect={onToolSelect}
+        onOpenFilter={onOpenFilter}
+        onOpenShortcutsModal={onOpenShortcutsModal}
+      />
+
+      <MobileWorkspaceMenu
+        isOpen={mobileWorkspaceOpen}
+        onClose={() => setMobileWorkspaceOpen(false)}
+        hasImage={hasImage}
+        zoom={zoom}
+        onZoomChange={onZoomChange}
+        onFitScreen={onFitScreen}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={handleToggleFullscreen}
+        isPanActive={isPanActive}
+        onTogglePan={onTogglePan}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={onUndo}
+        onRedo={onRedo}
+        onAddImageLayer={onAddImageLayer}
+        onDownload={onDownload}
+        onOpenExportAs={onOpenExportAs}
+      />
     </header>
   );
 }

@@ -464,31 +464,55 @@
   color: #ffffff !important;
 }
 
+/* Mobile-only right controls (hidden on desktop) */
+.mobileRightControls {
+  display: none;
+}
+
+.mobileIconBtn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ed-text-primary, #f4f4f5);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.mobileIconBtn:active {
+  background: var(--ed-bg-hover, #3f3f46);
+}
+
 /* ============================================================================
    MOBILE WORKSPACE HEADER (<= 768px) — Desktop unchanged
    ============================================================================ */
 @media (max-width: 768px) {
   .menuBar {
-    height: auto;
-    min-height: 68px;
-    max-height: none;
-    flex-wrap: wrap;
-    padding: 4px 8px;
-    gap: 4px;
+    height: 46px;
+    min-height: 46px;
+    max-height: 46px;
+    flex-wrap: nowrap;
+    padding: 0 8px;
+    gap: 6px;
   }
 
   .leftSection {
-    display: contents;
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
   }
 
   .hamburgerBtn {
-    order: 1;
-    width: 34px;
-    height: 34px;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
   }
 
   .brandLogoWrap {
-    order: 2;
     flex: 1;
     min-width: 0;
   }
@@ -501,47 +525,18 @@
     display: none;
   }
 
-  .rightSection {
-    order: 3;
-    gap: 4px;
-  }
-
   .menusTrack {
-    order: 4;
-    width: 100%;
-    overflow-x: auto;
-    overflow-y: visible;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    padding: 2px 0;
-    gap: 2px;
-    border-top: 1px solid var(--ed-border, #303030);
-  }
-
-  .menusTrack::-webkit-scrollbar {
     display: none;
   }
 
-  .menuButton {
-    padding: 6px 9px;
-    font-size: 0.78rem;
-    white-space: nowrap;
+  .rightSection {
+    display: none;
+  }
+
+  .mobileRightControls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     flex-shrink: 0;
-  }
-
-  .dropdownPopover {
-    position: fixed;
-    left: 8px !important;
-    right: 8px !important;
-    top: 74px !important;
-    max-width: calc(100vw - 16px);
-    max-height: 65dvh;
-    overflow-y: auto;
-    z-index: 3000;
-  }
-
-  .dropdownItem {
-    min-height: 36px;
-    font-size: 0.84rem;
   }
 }

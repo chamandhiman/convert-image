@@ -319,12 +319,6 @@ export function MultiTransformOverlay({
         data-testid="multi-drag-surface"
       />
 
-      {/* Label count badge */}
-      <div className={styles.selectionLabel} data-testid="multi-selection-count-badge">
-        <Layers size={11} />
-        <span>{layers.length} Objects Selected</span>
-      </div>
-
       {/* 8 Handles */}
       <div className={`${styles.handleSquare} ${styles.handleNW}`} onPointerDown={(e) => handlePointerDown(e, 'nw')} data-testid="transform-handle-nw" />
       <div className={`${styles.handleSquare} ${styles.handleN}`} onPointerDown={(e) => handlePointerDown(e, 'n')} data-testid="transform-handle-n" />

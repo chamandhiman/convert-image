@@ -6,6 +6,9 @@ import {
   ChevronDown,
   FileImage,
   X,
+  Layers as LayersIcon,
+  SlidersHorizontal,
+  Clock,
 } from 'lucide-react';
 import styles from './BottomStatusBar.module.css';
 
@@ -23,29 +26,37 @@ export function BottomStatusBar({
   zoom = 1,
   onZoomChange,
   onFitScreen,
+  mobilePanelTab = null,
+  onToggleMobilePanel,
 }) {
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
+  const [mobileDocMenuOpen, setMobileDocMenuOpen] = useState(false);
   const zoomMenuRef = useRef(null);
+  const mobileDocMenuRef = useRef(null);
   const tabsContainerRef = useRef(null);
 
-  // Close zoom menu on outside click
+  // Close zoom & mobile doc menus on outside click
   useEffect(() => {
     function handleClickOutside(e) {
       if (zoomMenuRef.current && !zoomMenuRef.current.contains(e.target)) {
         setZoomMenuOpen(false);
       }
+      if (mobileDocMenuRef.current && !mobileDocMenuRef.current.contains(e.target)) {
+        setMobileDocMenuOpen(false);
+      }
     }
-    if (zoomMenuOpen) {
+    if (zoomMenuOpen || mobileDocMenuOpen) {
       document.addEventListener('mousedown', handleClickOutside);
       return () => document.removeEventListener('mousedown', handleClickOutside);
     }
-  }, [zoomMenuOpen]);
+  }, [zoomMenuOpen, mobileDocMenuOpen]);
 
   // Close on Escape key
   useEffect(() => {
     function handleKeyDown(e) {
       if (e.key === 'Escape') {
         setZoomMenuOpen(false);
+        setMobileDocMenuOpen(false);
       }
     }
     window.addEventListener('keydown', handleKeyDown);
@@ -96,7 +107,76 @@ export function BottomStatusBar({
     <footer className={styles.statusBar} data-testid="bottom-status-bar" role="contentinfo">
       {/* Left: Document tabs side by side, dimensions, and megapixels */}
       <div className={styles.leftStats} data-testid="status-bar-info">
-        {/* Horizontal Document Tabs Container */}
+        {/* Mobile-only compact active document filename / multi-doc switcher */}
+        <div className={styles.mobileDocSwitcherWrap} ref={mobileDocMenuRef}>
+          {docList.length > 1 ? (
+            <button
+              type="button"
+              className={styles.mobileDocTrigger}
+              onClick={() => setMobileDocMenuOpen((p) => !p)}
+              title={activeName}
+              aria-expanded={mobileDocMenuOpen}
+              data-testid="mobile-doc-switcher-btn"
+            >
+              <FileImage size={13} className={styles.mobileDocIcon} />
+              <span className={styles.mobileDocName}>{activeName}</span>
+              {docIsDirty && <span className={styles.dirtyDot} title="Unsaved changes" />}
+              <ChevronDown size={12} className={styles.mobileDocChevron} />
+            </button>
+          ) : (
+            <div className={styles.mobileDocStatic} title={activeName} data-testid="mobile-doc-filename">
+              <FileImage size={13} className={styles.mobileDocIcon} />
+              <span className={styles.mobileDocName}>{activeName}</span>
+              {docIsDirty && <span className={styles.dirtyDot} title="Unsaved changes" />}
+            </div>
+          )}
+
+          {mobileDocMenuOpen && docList.length > 1 && (
+            <div className={styles.mobileDocMenu} role="menu" data-testid="mobile-doc-switcher-menu">
+              {docList.map((doc) => {
+                const isActive = doc.id === activeDocumentId;
+                const displayName = isActive && activeDocumentName ? activeDocumentName : doc.name;
+                const itemIsDirty = isActive ? docIsDirty : Boolean(doc.isDirty);
+                return (
+                  <div
+                    key={doc.id}
+                    className={`${styles.mobileDocItem} ${isActive ? styles.mobileDocItemActive : ''}`}
+                    role="menuitem"
+                  >
+                    <button
+                      type="button"
+                      className={styles.mobileDocItemBtn}
+                      onClick={() => {
+                        onSelectDocument?.(doc.id);
+                        setMobileDocMenuOpen(false);
+                      }}
+                      data-testid={`mobile-doc-option-${doc.id}`}
+                    >
+                      <FileImage size={13} className={styles.mobileDocIcon} />
+                      <span className={styles.mobileDocItemName}>{displayName}</span>
+                      {itemIsDirty && <span className={styles.dirtyDot} title="Unsaved changes" />}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.mobileDocCloseBtn}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCloseDocument?.(doc.id, e);
+                        setMobileDocMenuOpen(false);
+                      }}
+                      aria-label={`Close ${displayName}`}
+                      data-testid={`mobile-doc-close-${doc.id}`}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Horizontal Document Tabs Container (Desktop) */}
         <div
           ref={tabsContainerRef}
           className={styles.docTabsContainer}
@@ -278,6 +358,42 @@ export function BottomStatusBar({
           <Maximize size={13} />
         </button>
       </div>
+
+      {/* Mobile-only Panel Triggers: Icon-only Layers, Properties, History */}
+      {onToggleMobilePanel && (
+        <div className={styles.mobilePanelBar} data-testid="mobile-panel-bar">
+          <button
+            type="button"
+            className={`${styles.mobilePanelBtn} ${mobilePanelTab === 'layers' ? styles.mobilePanelBtnActive : ''}`}
+            onClick={() => onToggleMobilePanel('layers')}
+            aria-label="Layers Panel"
+            title="Layers"
+            data-testid="mobile-panel-btn-layers"
+          >
+            <LayersIcon size={16} />
+          </button>
+          <button
+            type="button"
+            className={`${styles.mobilePanelBtn} ${mobilePanelTab === 'properties' ? styles.mobilePanelBtnActive : ''}`}
+            onClick={() => onToggleMobilePanel('properties')}
+            aria-label="Properties Panel"
+            title="Properties"
+            data-testid="mobile-panel-btn-properties"
+          >
+            <SlidersHorizontal size={16} />
+          </button>
+          <button
+            type="button"
+            className={`${styles.mobilePanelBtn} ${mobilePanelTab === 'history' ? styles.mobilePanelBtnActive : ''}`}
+            onClick={() => onToggleMobilePanel('history')}
+            aria-label="History Panel"
+            title="History"
+            data-testid="mobile-panel-btn-history"
+          >
+            <Clock size={16} />
+          </button>
+        </div>
+      )}
     </footer>
   );
 }
