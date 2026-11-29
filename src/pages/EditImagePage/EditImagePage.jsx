@@ -512,7 +512,7 @@ function findHitLayersAtPoint(clickX, clickY, layers, selectedLayerId, selectedL
   const reversed = [...layers].reverse();
   for (const l of reversed) {
     if (isLayerEffectivelyHidden(l, layers) || l.locked) continue;
-    if (l.id === 'background') continue;
+    if (l.id === 'background' || l.type === 'group' || l.isGroup) continue;
 
     if (l.clippingMask) {
       const lIdx = layers.findIndex((x) => x.id === l.id);
@@ -530,6 +530,18 @@ function findHitLayersAtPoint(clickX, clickY, layers, selectedLayerId, selectedL
     }
   }
   return hits;
+}
+
+function resolveSelectionTargetId(layerId, allLayers, mode = 'layer') {
+  if (!layerId || mode !== 'group') return layerId;
+  const layer = allLayers.find((l) => l.id === layerId);
+  if (!layer) return layerId;
+  const parentGroupId = layer.parentId || layer.groupId;
+  if (!parentGroupId) return layerId;
+  const parentGroup = allLayers.find(
+    (g) => g.id === parentGroupId && (g.type === 'group' || g.isGroup) && !g.locked && !isLayerEffectivelyHidden(g, allLayers)
+  );
+  return parentGroup ? parentGroup.id : layerId;
 }
 
 export const DEFAULT_TEXT_STYLE = {
@@ -748,16 +760,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     } else if (toolId === 'perspective-crop') {
       setActiveTab('perspective-crop');
       setSidePanelTab('properties');
-      const boxW = activeCanvas?.width || currentWidth || 800;
-      const boxH = activeCanvas?.height || currentHeight || 600;
-      const padX = Math.round(boxW * 0.08);
-      const padY = Math.round(boxH * 0.08);
-      setPerspectivePoints([
-        { x: padX, y: padY },
-        { x: boxW - padX, y: padY },
-        { x: boxW - padX, y: boxH - padY },
-        { x: padX, y: boxH - padY },
-      ]);
+      setPerspectivePoints(getPerspectiveInitialPoints());
+      setTimeout(() => handleFitScreen?.(), 0);
     } else if (['rotate', 'text'].includes(toolId)) {
       setActiveTab(toolId);
       setSidePanelTab('properties');
@@ -1005,8 +1009,15 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   const cropDragRef = useRef(null);
 
   const [perspectivePoints, setPerspectivePoints] = useState(null);
+  const [perspectivePreview, setPerspectivePreview] = useState(null);
+  const perspectiveProxyRef = useRef(null);
   const [perspectiveShowGrid, setPerspectiveShowGrid] = useState(true);
   const perspectiveDragRef = useRef(null);
+  const [selectionMode, setSelectionMode] = useState('layer');
+  const selectionModeRef = useRef('layer');
+  useEffect(() => {
+    selectionModeRef.current = selectionMode;
+  }, [selectionMode]);
 
   // ---------------------------------------------------------------------------
   // TAB 3: ROTATE CONTROLS STATE
@@ -6704,86 +6715,209 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     });
   };
 
+  const getPerspectiveTargetLayer = () => {
+    const selected = selectedLayerIdRef.current
+      ? layersRef.current.find((l) => l.id === selectedLayerIdRef.current)
+      : null;
+    const bgLayer = layersRef.current.find((l) => l.id === 'background' || l.isBackground);
+    return (
+      (selected && (selected.type === 'image' || selected.type === 'blank' || selected.id === 'background')
+        ? selected
+        : null) ||
+      [...layersRef.current].reverse().find(
+        (l) => !l.hidden && l.id !== 'background' && !l.isBackground && (l.type === 'image' || l.type === 'blank')
+      ) ||
+      bgLayer ||
+      null
+    );
+  };
+
+  const getPerspectiveInitialPoints = () => {
+    const docW = activeCanvas?.width || currentWidth || 800;
+    const docH = activeCanvas?.height || currentHeight || 600;
+    const targetLayer = getPerspectiveTargetLayer();
+    const isTargetBg = !targetLayer || targetLayer.id === 'background' || targetLayer.isBackground;
+
+    let bx = 0;
+    let by = 0;
+    let bw = docW;
+    let bh = docH;
+
+    if (!isTargetBg && targetLayer) {
+      const lx = Math.round(targetLayer.x || 0);
+      const ly = Math.round(targetLayer.y || 0);
+      const lw = Math.round(targetLayer.width || docW);
+      const lh = Math.round(targetLayer.height || docH);
+      const x1 = Math.max(0, lx);
+      const y1 = Math.max(0, ly);
+      const x2 = Math.min(docW, lx + lw);
+      const y2 = Math.min(docH, ly + lh);
+      if (x2 - x1 >= 24 && y2 - y1 >= 24) {
+        bx = x1;
+        by = y1;
+        bw = x2 - x1;
+        bh = y2 - y1;
+      }
+    }
+
+    return [
+      { x: bx, y: by },
+      { x: bx + bw, y: by },
+      { x: bx + bw, y: by + bh },
+      { x: bx, y: by + bh },
+    ];
+  };
+
   const handleResetPerspectiveCrop = () => {
-    const boxW = activeCanvas?.width || currentWidth || 800;
-    const boxH = activeCanvas?.height || currentHeight || 600;
-    const padX = Math.round(boxW * 0.08);
-    const padY = Math.round(boxH * 0.08);
-    setPerspectivePoints([
-      { x: padX, y: padY },
-      { x: boxW - padX, y: padY },
-      { x: boxW - padX, y: boxH - padY },
-      { x: padX, y: boxH - padY },
-    ]);
+    setPerspectivePoints(getPerspectiveInitialPoints());
   };
 
   const handleCancelPerspectiveCrop = () => {
     setPerspectivePoints(null);
+    setPerspectivePreview(null);
+    perspectiveProxyRef.current = null;
     setActiveTool('move');
     setActiveTab('move');
   };
 
   const handleApplyPerspectiveCrop = () => {
     if (!activeCanvas || !perspectivePoints || perspectivePoints.length !== 4) return;
+
+    const selected = selectedLayerIdRef.current
+      ? layersRef.current.find((l) => l.id === selectedLayerIdRef.current)
+      : null;
+
+    if (selected && ['text', 'shape', 'group'].includes(selected.type)) {
+      setError('Perspective Crop is only supported on image or raster layers.');
+      return;
+    }
+
+    const bgLayer = layersRef.current.find((l) => l.id === 'background' || l.isBackground);
+    const targetLayer =
+      (selected && (selected.type === 'image' || selected.type === 'blank' || selected.id === 'background')
+        ? selected
+        : null) ||
+      [...layersRef.current].reverse().find((l) => !l.hidden && l.id !== 'background' && !l.isBackground && (l.type === 'image' || l.type === 'blank')) ||
+      bgLayer;
+
+    if (!targetLayer) {
+      setError('No image layer available for Perspective Crop.');
+      return;
+    }
+
+    const isTargetBg = targetLayer.id === 'background' || targetLayer.isBackground;
+    const sourceUrl = targetLayer.dataUrl || (isTargetBg ? currentDataUrl : null);
+    if (!sourceUrl && !isTargetBg) {
+      setError('Selected layer has no image data to transform.');
+      return;
+    }
+
     setIsProcessing(true);
     setTimeout(() => {
       try {
-        const bgLayer = layersRef.current.find((l) => l.id === 'background' || l.isBackground);
-        const sourceUrl = bgLayer?.dataUrl || currentDataUrl;
-
         const finalizePerspective = (sourceImgOrCanvas) => {
+          // Render target layer into document space so perspectivePoints align 1:1
+          const docSpaceCanvas = document.createElement('canvas');
+          docSpaceCanvas.width = currentWidth;
+          docSpaceCanvas.height = currentHeight;
+          const dCtx = docSpaceCanvas.getContext('2d');
+          dCtx.imageSmoothingEnabled = true;
+          dCtx.imageSmoothingQuality = 'high';
+
+          if (isTargetBg) {
+            dCtx.drawImage(sourceImgOrCanvas, 0, 0, currentWidth, currentHeight);
+          } else {
+            const lx = targetLayer.x || 0;
+            const ly = targetLayer.y || 0;
+            const lw = targetLayer.width || sourceImgOrCanvas.naturalWidth || sourceImgOrCanvas.width;
+            const lh = targetLayer.height || sourceImgOrCanvas.naturalHeight || sourceImgOrCanvas.height;
+            const rot = ((targetLayer.rotation || 0) * Math.PI) / 180;
+            dCtx.save();
+            dCtx.translate(lx + lw / 2, ly + lh / 2);
+            if (rot) dCtx.rotate(rot);
+            dCtx.drawImage(sourceImgOrCanvas, -lw / 2, -lh / 2, lw, lh);
+            dCtx.restore();
+          }
+
           const { canvas: warpedCanvas, width: outW, height: outH } = warpPerspectiveCanvas(
-            sourceImgOrCanvas,
+            docSpaceCanvas,
             perspectivePoints
           );
           const warpedUrl = warpedCanvas.toDataURL('image/png');
-          const nextLayers = layersRef.current.map((l) => {
-            if (l.id === 'background' || l.isBackground) {
-              return {
-                ...l,
-                x: 0,
-                y: 0,
-                width: outW,
-                height: outH,
-                origWidth: outW,
-                origHeight: outH,
-                dataUrl: warpedUrl,
-              };
-            }
-            return l;
-          });
 
-          if (activeDocumentId) {
-            const existing = documentStoreRef.current.get(activeDocumentId);
-            if (existing) {
-              existing.width = outW;
-              existing.height = outH;
-              existing.origWidth = outW;
-              existing.origHeight = outH;
-              existing.isDirty = true;
-              documentStoreRef.current.set(activeDocumentId, existing);
-            }
-            setDocuments((prev) =>
-              prev.map((d) =>
-                d.id === activeDocumentId
-                  ? { ...d, width: outW, height: outH, origWidth: outW, origHeight: outH, isDirty: true }
-                  : d
-              )
+          if (isTargetBg) {
+            const nextLayers = layersRef.current.map((l) =>
+              l.id === targetLayer.id
+                ? {
+                    ...l,
+                    x: 0,
+                    y: 0,
+                    width: outW,
+                    height: outH,
+                    origWidth: outW,
+                    origHeight: outH,
+                    rotation: 0,
+                    dataUrl: warpedUrl,
+                  }
+                : l
             );
+
+            if (activeDocumentId) {
+              const existing = documentStoreRef.current.get(activeDocumentId);
+              if (existing) {
+                existing.width = outW;
+                existing.height = outH;
+                existing.origWidth = outW;
+                existing.origHeight = outH;
+                existing.isDirty = true;
+                documentStoreRef.current.set(activeDocumentId, existing);
+              }
+              setDocuments((prev) =>
+                prev.map((d) =>
+                  d.id === activeDocumentId
+                    ? { ...d, width: outW, height: outH, origWidth: outW, origHeight: outH, isDirty: true }
+                    : d
+                )
+              );
+            }
+
+            setActiveSelection(null);
+            setLayers(nextLayers);
+            layersRef.current = nextLayers;
+            setCurrentDataUrl(warpedUrl);
+            setResizeWidth(outW);
+            setResizeHeight(outH);
+            setCanvasWidth(outW);
+            setCanvasHeight(outH);
+            pushHistory(warpedCanvas, nextLayers, `Perspective Crop (${outW}×${outH})`);
+            setZoom(calculateFitZoom(outW, outH));
+            setPan({ x: 0, y: 0 });
+          } else {
+            const destX = Math.round(Math.min(...perspectivePoints.map((p) => p.x)));
+            const destY = Math.round(Math.min(...perspectivePoints.map((p) => p.y)));
+            const nextLayers = layersRef.current.map((l) =>
+              l.id === targetLayer.id
+                ? {
+                    ...l,
+                    x: destX,
+                    y: destY,
+                    width: outW,
+                    height: outH,
+                    origWidth: outW,
+                    origHeight: outH,
+                    rotation: 0,
+                    dataUrl: warpedUrl,
+                  }
+                : l
+            );
+            setLayers(nextLayers);
+            layersRef.current = nextLayers;
+            pushHistory(null, nextLayers, `Perspective Crop Layer (${outW}×${outH})`);
           }
 
-          setActiveSelection(null);
-          setLayers(nextLayers);
-          layersRef.current = nextLayers;
-          setCurrentDataUrl(warpedUrl);
-          setResizeWidth(outW);
-          setResizeHeight(outH);
-          setCanvasWidth(outW);
-          setCanvasHeight(outH);
-          pushHistory(warpedCanvas, nextLayers, `Perspective Crop (${outW}×${outH})`);
-          setZoom(calculateFitZoom(outW, outH));
-          setPan({ x: 0, y: 0 });
           setPerspectivePoints(null);
+          setPerspectivePreview(null);
+          perspectiveProxyRef.current = null;
           setActiveTool('move');
           setActiveTab('move');
           setIsProcessing(false);
@@ -6804,6 +6938,100 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       }
     }, 20);
   };
+
+  useEffect(() => {
+    const isPerspActive = activeTool === 'perspective-crop' || activeTab === 'perspective-crop';
+    if (!isPerspActive || !perspectivePoints || perspectivePoints.length !== 4 || !currentWidth || !currentHeight) {
+      setPerspectivePreview(null);
+      return;
+    }
+
+    let cancelled = false;
+    const rafId = window.requestAnimationFrame(() => {
+      const targetLayer = getPerspectiveTargetLayer();
+      if (!targetLayer) return;
+      const isTargetBg = targetLayer.id === 'background' || targetLayer.isBackground;
+
+      const renderPreview = (proxyEntry) => {
+        if (cancelled || !proxyEntry?.canvas) return;
+        const { canvas: proxyCanvas, scale } = proxyEntry;
+        const scaledPts = perspectivePoints.map((pt) => ({
+          x: pt.x * scale,
+          y: pt.y * scale,
+        }));
+        const { width: outW, height: outH } = getPerspectiveOutputSize(perspectivePoints);
+        if (outW < 2 || outH < 2) return;
+
+        const previewMax = 320;
+        const previewScale = Math.min(1, previewMax / Math.max(outW, outH));
+        const pw = Math.max(2, Math.round(outW * previewScale));
+        const ph = Math.max(2, Math.round(outH * previewScale));
+        const { canvas: warped } = warpPerspectiveCanvas(proxyCanvas, scaledPts, pw, ph);
+        setPerspectivePreview({
+          targetLayerId: targetLayer.id,
+          dataUrl: warped.toDataURL('image/png'),
+          width: outW,
+          height: outH,
+        });
+      };
+
+      const sourceUrl = targetLayer.dataUrl || (isTargetBg ? currentDataUrl : null);
+      const cacheKey = `${targetLayer.id}|${sourceUrl || ''}|${currentWidth}x${currentHeight}|${targetLayer.x || 0},${targetLayer.y || 0},${targetLayer.width || 0},${targetLayer.height || 0},${targetLayer.rotation || 0}`;
+
+      if (perspectiveProxyRef.current?.key === cacheKey) {
+        renderPreview(perspectiveProxyRef.current);
+        return;
+      }
+
+      const buildProxy = (sourceImgOrCanvas) => {
+        if (cancelled || !sourceImgOrCanvas) return;
+        const maxSide = 360;
+        const scale = Math.min(1, maxSide / Math.max(currentWidth, currentHeight));
+        const proxyW = Math.max(2, Math.round(currentWidth * scale));
+        const proxyH = Math.max(2, Math.round(currentHeight * scale));
+        const proxyCanvas = document.createElement('canvas');
+        proxyCanvas.width = proxyW;
+        proxyCanvas.height = proxyH;
+        const pCtx = proxyCanvas.getContext('2d');
+        pCtx.imageSmoothingEnabled = true;
+        pCtx.imageSmoothingQuality = 'medium';
+
+        if (isTargetBg) {
+          pCtx.drawImage(sourceImgOrCanvas, 0, 0, proxyW, proxyH);
+        } else {
+          const lx = (targetLayer.x || 0) * scale;
+          const ly = (targetLayer.y || 0) * scale;
+          const lw = (targetLayer.width || sourceImgOrCanvas.naturalWidth || sourceImgOrCanvas.width) * scale;
+          const lh = (targetLayer.height || sourceImgOrCanvas.naturalHeight || sourceImgOrCanvas.height) * scale;
+          const rot = ((targetLayer.rotation || 0) * Math.PI) / 180;
+          pCtx.save();
+          pCtx.translate(lx + lw / 2, ly + lh / 2);
+          if (rot) pCtx.rotate(rot);
+          pCtx.drawImage(sourceImgOrCanvas, -lw / 2, -lh / 2, lw, lh);
+          pCtx.restore();
+        }
+
+        const entry = { key: cacheKey, canvas: proxyCanvas, scale };
+        perspectiveProxyRef.current = entry;
+        renderPreview(entry);
+      };
+
+      if (sourceUrl) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => buildProxy(img);
+        img.onerror = () => activeCanvas && buildProxy(activeCanvas);
+        img.src = sourceUrl;
+      } else if (activeCanvas) {
+        buildProxy(activeCanvas);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [activeTool, activeTab, perspectivePoints, currentWidth, currentHeight, currentDataUrl, activeCanvas, selectedLayerId, layers]);
 
   // ---------------------------------------------------------------------------
   // TAB 3: ROTATE ENGINE
@@ -8149,7 +8377,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
 
       if (hitLayer) {
         e.stopPropagation();
-        handleLayerPointerDown(e, hitLayer.id, 'move');
+        const targetId = resolveSelectionTargetId(hitLayer.id, layersRef.current, selectionModeRef.current);
+        handleLayerPointerDown(e, targetId, 'move');
         return;
       }
 
@@ -9207,7 +9436,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     if (
       e.target === viewportRef.current ||
       e.target === stageRef.current ||
-      e.target?.dataset?.documentViewport === 'true'
+      e.target?.dataset?.documentViewport === 'true' ||
+      (layersRef.current.length > 1 && e.target?.closest?.('[data-layer-id="background"]'))
     ) {
       if (isPenTool || isShapeDrawingTool || isSelectionTool || activeTool === 'brush' || activeTab === 'erase') {
         return;
@@ -10779,11 +11009,16 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   // ---------------------------------------------------------------------------
   // INTERACTIVE OBJECT (TEXT & SHAPE) DRAG, RESIZE & ROTATE (Mouse + Touch)
   // ---------------------------------------------------------------------------
+  const activeLayerDragCleanupRef = useRef(null);
+
   const handleLayerPointerDown = (e, layerId, action = 'move') => {
     const now = Date.now();
     if (e.type === 'pointerdown') {
       lastPointerDownTsRef.current = now;
-    } else if (e.type === 'mousedown' && now - lastPointerDownTsRef.current < 50) {
+    } else if (e.type === 'mousedown' && now - lastPointerDownTsRef.current < 80) {
+      e.stopPropagation();
+      return;
+    } else if (e.type === 'touchstart' && now - lastPointerDownTsRef.current < 80) {
       e.stopPropagation();
       return;
     }
@@ -10792,7 +11027,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       handleMouseDownViewport(e);
       return;
     }
-    if (activeTool === 'crop' || activeTab === 'crop') return;
+    if (activeTool === 'crop' || activeTab === 'crop' || activeTool === 'perspective-crop') return;
     if (TYPE_FAMILY_TOOLS.includes(activeTool)) {
       const layer = layersRef.current.find((l) => l.id === layerId);
       if (layer && layer.type === 'text' && activeTool !== 'text-on-path' && activeTool !== 'text-in-shape') {
@@ -10848,12 +11083,34 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     };
     const effZoom = zoomRef.current || 1;
 
-    const isGroupMove = action === 'move' && !isMultiModifier && (selectedLayerIds.length > 1 && isAlreadySelected);
-    const startGroupPositions = isGroupMove
-      ? layersRef.current
-        .filter((l) => selectedLayerIds.includes(l.id))
-        .map((l) => ({ id: l.id, x: l.x ?? 0, y: l.y ?? 0 }))
-      : [];
+    const isSelectedGroup = layer.type === 'group' || layer.isGroup;
+    const isGroupMove =
+      action === 'move' &&
+      !isMultiModifier &&
+      (isSelectedGroup || (selectedLayerIds.length > 1 && isAlreadySelected));
+
+    let startGroupPositions = [];
+    if (isGroupMove) {
+      const moveTargetIds = new Set();
+      const baseIds = isSelectedGroup && !isAlreadySelected ? [layerId] : selectedLayerIds;
+      baseIds.forEach((id) => {
+        const target = layersRef.current.find((l) => l.id === id);
+        if (!target || target.locked || isLayerEffectivelyHidden(target, layersRef.current)) return;
+        if (target.type === 'group' || target.isGroup) {
+          getDescendantIds(target.id, layersRef.current).forEach((dId) => {
+            const desc = layersRef.current.find((x) => x.id === dId);
+            if (desc && desc.type !== 'group' && !desc.isGroup && !desc.locked && !isLayerEffectivelyHidden(desc, layersRef.current)) {
+              moveTargetIds.add(desc.id);
+            }
+          });
+        } else {
+          moveTargetIds.add(target.id);
+        }
+      });
+      startGroupPositions = layersRef.current
+        .filter((l) => moveTargetIds.has(l.id))
+        .map((l) => ({ id: l.id, x: l.x ?? 0, y: l.y ?? 0 }));
+    }
 
     const w0 = Math.max(5, startLayer.width ?? 100);
     const h0 = Math.max(5, startLayer.height ?? 100);
@@ -10880,9 +11137,30 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       setRotatingAngle(startRotation);
     }
 
-    let hasMoved = false;
+    // Clean up any stale drag session before starting a new one
+    if (activeLayerDragCleanupRef.current) {
+      activeLayerDragCleanupRef.current();
+      activeLayerDragCleanupRef.current = null;
+    }
 
-    const handlePointerMove = (moveEvt) => {
+    const activePointerId = e.pointerId !== undefined ? e.pointerId : null;
+    const captureTarget = e.currentTarget;
+    if (activePointerId !== null && captureTarget?.setPointerCapture) {
+      try {
+        captureTarget.setPointerCapture(activePointerId);
+      } catch {
+        // Ignore capture errors on non-capturable targets
+      }
+    }
+
+    let hasMoved = false;
+    let rafId = null;
+    let latestMoveEvt = null;
+
+    const processPointerMove = (moveEvt) => {
+      if (activePointerId !== null && moveEvt.pointerId !== undefined && moveEvt.pointerId !== activePointerId) {
+        return;
+      }
       if (moveEvt.buttons !== undefined && moveEvt.buttons === 0 && moveEvt.pointerType === 'mouse') {
         handlePointerUp();
         return;
@@ -10891,7 +11169,6 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       const curY = moveEvt.clientY !== undefined ? moveEvt.clientY : moveEvt.touches?.[0]?.clientY;
       if (curX === undefined || curY === undefined) return;
 
-      if (moveEvt.cancelable) moveEvt.preventDefault();
       hasMoved = true;
 
       const dx = (curX - startX) / effZoom;
@@ -10912,18 +11189,17 @@ export function EditImagePage({ embedded, embeddedOnly }) {
           handleUpdateLayer(
             layerId,
             {
-              x: Math.round(startLayer.x + dx),
-              y: Math.round(startLayer.y + dy),
+              x: Math.round(x0 + dx),
+              y: Math.round(y0 + dy),
             },
             false
           );
         }
       } else if (action === 'rotate') {
         const curAngleRad = Math.atan2(curY - centerScreenY, curX - centerScreenX);
-        let deltaDeg = ((curAngleRad - startAngleRad) * 180) / Math.PI;
+        const deltaDeg = ((curAngleRad - startAngleRad) * 180) / Math.PI;
         let newDeg = startRotation + deltaDeg;
 
-        // Shift key snaps to 15-degree increments
         if (moveEvt.shiftKey) {
           newDeg = Math.round(newDeg / 15) * 15;
         } else {
@@ -10935,8 +11211,9 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         setRotatingAngle(normalized);
       } else if (action.startsWith('resize-')) {
         const handleType = action.replace('resize-', ''); // nw, n, ne, e, se, s, sw, w
+        const isCenterResize = Boolean(moveEvt.altKey);
 
-        // Transform mouse delta into layer's unrotated local coordinate space
+        // Transform pointer delta into immutable start layer's unrotated local space
         const localDx = dx * cosR + dy * sinR;
         const localDy = -dx * sinR + dy * cosR;
 
@@ -10945,72 +11222,58 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         let T = 0;
         let B = h0;
 
-        // Horizontal calculation based on handle and opposite fixed anchor
         if (['e', 'ne', 'se'].includes(handleType)) {
-          // Opposite left anchor is fixed at 0
-          const rawR = w0 + localDx;
-          if (rawR >= 0) {
-            L = 0;
-            R = Math.max(5, rawR);
-          } else {
-            // Dragged past opposite left anchor
-            R = 0;
-            L = Math.min(-5, rawR);
+          R = Math.max(5, w0 + localDx);
+          if (isCenterResize) {
+            L = Math.min(w0 / 2 - 2.5, -localDx);
+            R = Math.max(L + 5, w0 + localDx);
           }
         } else if (['w', 'nw', 'sw'].includes(handleType)) {
-          // Opposite right anchor is fixed at w0
-          const rawL = 0 + localDx;
-          if (rawL <= w0) {
-            R = w0;
-            L = Math.min(w0 - 5, rawL);
-          } else {
-            // Dragged past opposite right anchor
-            L = w0;
-            R = Math.max(w0 + 5, rawL);
+          L = Math.min(w0 - 5, localDx);
+          if (isCenterResize) {
+            R = Math.max(w0 / 2 + 2.5, w0 - localDx);
+            L = Math.min(R - 5, localDx);
           }
         }
 
-        // Vertical calculation based on handle and opposite fixed anchor
         if (['s', 'se', 'sw'].includes(handleType)) {
-          // Opposite top anchor is fixed at 0
-          const rawB = h0 + localDy;
-          if (rawB >= 0) {
-            T = 0;
-            B = Math.max(5, rawB);
-          } else {
-            // Dragged past opposite top anchor
-            B = 0;
-            T = Math.min(-5, rawB);
+          B = Math.max(5, h0 + localDy);
+          if (isCenterResize) {
+            T = Math.min(h0 / 2 - 2.5, -localDy);
+            B = Math.max(T + 5, h0 + localDy);
           }
         } else if (['n', 'ne', 'nw'].includes(handleType)) {
-          // Opposite bottom anchor is fixed at h0
-          const rawT = 0 + localDy;
-          if (rawT <= h0) {
-            B = h0;
-            T = Math.min(h0 - 5, rawT);
-          } else {
-            // Dragged past opposite bottom anchor
-            T = h0;
-            B = Math.max(h0 + 5, rawT);
+          T = Math.min(h0 - 5, localDy);
+          if (isCenterResize) {
+            B = Math.max(h0 / 2 + 2.5, h0 - localDy);
+            T = Math.min(B - 5, localDy);
           }
         }
 
         // Aspect ratio constraint (Shift key for corner handles)
         const isCorner = ['nw', 'ne', 'se', 'sw'].includes(handleType);
-        if (isCorner && moveEvt.shiftKey) {
+        if (isCorner && moveEvt.shiftKey && h0 > 0 && w0 > 0) {
           const aspect = w0 / h0;
           const curW = R - L;
           const curH = B - T;
-          if (Math.abs(curW / w0) > Math.abs(curH / h0)) {
+          if (curW / w0 > curH / h0) {
             const targetH = Math.max(5, curW / aspect);
-            if (['nw', 'ne'].includes(handleType)) {
+            if (isCenterResize) {
+              const midY = (T + B) / 2;
+              T = midY - targetH / 2;
+              B = midY + targetH / 2;
+            } else if (['nw', 'ne'].includes(handleType)) {
               T = B - targetH;
             } else {
               B = T + targetH;
             }
           } else {
             const targetW = Math.max(5, curH * aspect);
-            if (['nw', 'sw'].includes(handleType)) {
+            if (isCenterResize) {
+              const midX = (L + R) / 2;
+              L = midX - targetW / 2;
+              R = midX + targetW / 2;
+            } else if (['nw', 'sw'].includes(handleType)) {
               L = R - targetW;
             } else {
               R = L + targetW;
@@ -11018,22 +11281,28 @@ export function EditImagePage({ embedded, embeddedOnly }) {
           }
         }
 
-        const newWidth = Math.max(5, Math.round(R - L));
-        const newHeight = Math.max(5, Math.round(B - T));
+        // Round L, R, T, B directly so the opposite anchor never oscillates by ±1px
+        const rL = Math.round(L);
+        const rR = Math.round(R);
+        const rT = Math.round(T);
+        const rB = Math.round(B);
 
-        // Center displacement in local space
-        const dLocalCenterX = (L + R - w0) / 2;
-        const dLocalCenterY = (T + B - h0) / 2;
+        const newWidth = Math.max(5, rR - rL);
+        const newHeight = Math.max(5, rB - rT);
 
-        // Transform local center displacement back to document coordinates
-        const dDocCenterX = dLocalCenterX * cosR - dLocalCenterY * sinR;
-        const dDocCenterY = dLocalCenterX * sinR + dLocalCenterY * cosR;
-
-        const newCenterX = center0X + dDocCenterX;
-        const newCenterY = center0Y + dDocCenterY;
-
-        const newX = Math.round(newCenterX - newWidth / 2);
-        const newY = Math.round(newCenterY - newHeight / 2);
+        let newX;
+        let newY;
+        if (Math.abs(startRotation) < 0.01) {
+          newX = Math.round(x0 + rL);
+          newY = Math.round(y0 + rT);
+        } else {
+          const dLocalCenterX = (rL + rR - w0) / 2;
+          const dLocalCenterY = (rT + rB - h0) / 2;
+          const dDocCenterX = dLocalCenterX * cosR - dLocalCenterY * sinR;
+          const dDocCenterY = dLocalCenterX * sinR + dLocalCenterY * cosR;
+          newX = Math.round(center0X + dDocCenterX - newWidth / 2);
+          newY = Math.round(center0Y + dDocCenterY - newHeight / 2);
+        }
 
         const layerUpdates = {
           x: newX,
@@ -11042,7 +11311,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
           height: newHeight,
         };
 
-        // Scale vector points for polygons and custom shapes
+        // Scale vector points for polygons and custom shapes from immutable startLayer.points
         if (startLayer.points && Array.isArray(startLayer.points)) {
           const scaleX = newWidth / w0;
           const scaleY = newHeight / h0;
@@ -11058,7 +11327,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         }
 
         // Text layer specifics
-        if (layer.type === 'text') {
+        if (startLayer.type === 'text') {
           if (isCorner) {
             const fontScale = Math.max(0.15, newWidth / w0);
             layerUpdates.fontSize = Math.max(6, Math.min(300, Math.round((startLayer.fontSize || 32) * fontScale)));
@@ -11072,13 +11341,66 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       }
     };
 
-    const handlePointerUp = () => {
+    const handlePointerMove = (moveEvt) => {
+      if (activePointerId !== null && moveEvt.pointerId !== undefined && moveEvt.pointerId !== activePointerId) {
+        return;
+      }
+      if (moveEvt.cancelable) moveEvt.preventDefault();
+      latestMoveEvt = {
+        clientX: moveEvt.clientX !== undefined ? moveEvt.clientX : moveEvt.touches?.[0]?.clientX,
+        clientY: moveEvt.clientY !== undefined ? moveEvt.clientY : moveEvt.touches?.[0]?.clientY,
+        buttons: moveEvt.buttons,
+        pointerType: moveEvt.pointerType,
+        pointerId: moveEvt.pointerId,
+        shiftKey: moveEvt.shiftKey,
+        altKey: moveEvt.altKey,
+      };
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          if (latestMoveEvt) {
+            const evt = latestMoveEvt;
+            latestMoveEvt = null;
+            processPointerMove(evt);
+          }
+        });
+      }
+    };
+
+    const cleanupListeners = () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (activePointerId !== null && captureTarget?.releasePointerCapture) {
+        try {
+          captureTarget.releasePointerCapture(activePointerId);
+        } catch {
+          // Ignore release errors
+        }
+      }
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
       window.removeEventListener('mousemove', handlePointerMove);
       window.removeEventListener('mouseup', handlePointerUp);
       window.removeEventListener('touchmove', handlePointerMove);
       window.removeEventListener('touchend', handlePointerUp);
+      window.removeEventListener('touchcancel', handlePointerUp);
+      window.removeEventListener('blur', handlePointerUp);
+    };
+
+    const handlePointerUp = (upEvt) => {
+      if (upEvt && activePointerId !== null && upEvt.pointerId !== undefined && upEvt.pointerId !== activePointerId) {
+        return;
+      }
+      if (latestMoveEvt) {
+        const evt = latestMoveEvt;
+        latestMoveEvt = null;
+        processPointerMove(evt);
+      }
+      cleanupListeners();
+      activeLayerDragCleanupRef.current = null;
 
       if (action === 'rotate') {
         setRotatingLayerId(null);
@@ -11102,12 +11424,21 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       }
     };
 
-    window.addEventListener('pointermove', handlePointerMove, { passive: false });
-    window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('mousemove', handlePointerMove);
-    window.addEventListener('mouseup', handlePointerUp);
-    window.addEventListener('touchmove', handlePointerMove, { passive: false });
-    window.addEventListener('touchend', handlePointerUp);
+    activeLayerDragCleanupRef.current = cleanupListeners;
+
+    if (e.type === 'pointerdown') {
+      window.addEventListener('pointermove', handlePointerMove, { passive: false });
+      window.addEventListener('pointerup', handlePointerUp);
+      window.addEventListener('pointercancel', handlePointerUp);
+    } else if (e.type === 'touchstart') {
+      window.addEventListener('touchmove', handlePointerMove, { passive: false });
+      window.addEventListener('touchend', handlePointerUp);
+      window.addEventListener('touchcancel', handlePointerUp);
+    } else {
+      window.addEventListener('mousemove', handlePointerMove);
+      window.addEventListener('mouseup', handlePointerUp);
+    }
+    window.addEventListener('blur', handlePointerUp);
   };
 
   // Canvas drawing helper for Shapes
@@ -12244,9 +12575,10 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       if (moveEvt.cancelable) moveEvt.preventDefault();
       const { clientX, clientY } = getClientCoords(moveEvt);
       const rect = stageRef.current.getBoundingClientRect();
-      const effZoom = zoomRef.current || zoom || 1;
-      const nx = Math.max(0, Math.min(currentWidth, Math.round((clientX - rect.left) / effZoom)));
-      const ny = Math.max(0, Math.min(currentHeight, Math.round((clientY - rect.top) / effZoom)));
+      const effZoomX = (currentWidth > 0 && rect.width > 0) ? (rect.width / currentWidth) : (zoomRef.current || zoom || 1);
+      const effZoomY = (currentHeight > 0 && rect.height > 0) ? (rect.height / currentHeight) : effZoomX;
+      const nx = Math.max(0, Math.min(currentWidth, Math.round((clientX - rect.left) / effZoomX)));
+      const ny = Math.max(0, Math.min(currentHeight, Math.round((clientY - rect.top) / effZoomY)));
       setPerspectivePoints((prev) => {
         if (!prev || prev.length !== 4) return prev;
         const next = prev.map((pt, i) => (i === cornerIdx ? { x: nx, y: ny } : pt));
@@ -12588,6 +12920,11 @@ export function EditImagePage({ embedded, embeddedOnly }) {
             <ContextualToolbar
               activeTool={activeTool}
               onSelectTool={handleToolSelect}
+              selectionMode={selectionMode}
+              onSelectionModeChange={(nextMode) => {
+                setSelectionMode(nextMode);
+                selectionModeRef.current = nextMode;
+              }}
               selectedLayer={activeTextDraft ? { ...activeTextDraft, id: 'draft', type: 'text' } : selectedLayer}
               selectedLayerIds={selectedLayerIds}
               selectedLayerId={selectedLayerId}
@@ -13071,10 +13408,10 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                                     : layer.locked
                                       ? 'default'
                                       : 'move',
-                            pointerEvents: (layer.locked || (layer.id === 'background' && layers.length > 1) || activeTab === 'erase' || ['brush', 'pencil', 'color-replacement', 'eraser', 'eyedropper', 'patch', 'spot-healing', 'text-on-path', 'text-in-shape'].includes(activeTool) || isCropTool || isPenTool || isSelectionTool) ? 'none' : 'auto',
+                            pointerEvents: (layer.locked || layer.type === 'group' || layer.isGroup || (layer.id === 'background' && layers.length > 1) || activeTab === 'erase' || ['brush', 'pencil', 'color-replacement', 'eraser', 'eyedropper', 'patch', 'spot-healing', 'text-on-path', 'text-in-shape'].includes(activeTool) || isCropTool || isPenTool || isSelectionTool) ? 'none' : 'auto',
                           }}
                           onClick={(e) => {
-                            if (layer.locked || (layer.id === 'background' && layers.length > 1) || Date.now() - lastMarqueeDragEndTimeRef.current < 250) return;
+                            if (layer.locked || layer.type === 'group' || layer.isGroup || (layer.id === 'background' && layers.length > 1) || Date.now() - lastMarqueeDragEndTimeRef.current < 250) return;
                             if (isCropTool || isSpacePressedRef.current || isSpaceHandActive || activeTool === 'hand' || isPanning) return;
                             if (justCreatedTextIdRef.current) {
                               e.stopPropagation();
@@ -13115,8 +13452,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                               return;
                             }
                             e.stopPropagation();
-                            setSelectedLayerId(layer.id);
-                            setSelectedLayerIds([layer.id]);
+                            const targetId = resolveSelectionTargetId(layer.id, layersRef.current, selectionModeRef.current);
+                            handleSelectLayer(targetId, false, false);
                           }}
                           onDoubleClick={(e) => {
                             if (layer.type === 'text') {
@@ -13132,21 +13469,24 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                             if (isPanActive || activeTool === 'hand' || isSpacePressedRef.current || isSpaceHandActive || e.button === 1) return;
                             if (isTextTool && layer.type !== 'text') return;
                             e.stopPropagation();
-                            handleLayerPointerDown(e, layer.id, 'move');
+                            const targetId = resolveSelectionTargetId(layer.id, layersRef.current, selectionModeRef.current);
+                            handleLayerPointerDown(e, targetId, 'move');
                           }}
                           onMouseDown={(e) => {
                             if (isCropTool || isPenTool || isSelectionTool) return;
                             if (isPanActive || activeTool === 'hand' || isSpacePressedRef.current || isSpaceHandActive || e.button === 1) return;
                             if (isTextTool && layer.type !== 'text') return;
                             e.stopPropagation();
-                            handleLayerPointerDown(e, layer.id, 'move');
+                            const targetId = resolveSelectionTargetId(layer.id, layersRef.current, selectionModeRef.current);
+                            handleLayerPointerDown(e, targetId, 'move');
                           }}
                           onTouchStart={(e) => {
                             if (isCropTool || isPenTool || isSelectionTool) return;
                             if (isPanActive || activeTool === 'hand' || isSpacePressedRef.current || isSpaceHandActive) return;
                             if (isTextTool && layer.type !== 'text') return;
                             e.stopPropagation();
-                            handleLayerPointerDown(e, layer.id, 'move');
+                            const targetId = resolveSelectionTargetId(layer.id, layersRef.current, selectionModeRef.current);
+                            handleLayerPointerDown(e, targetId, 'move');
                           }}
                         >
                           {/* Layer Visual Content (Strictly Clipped by Document Viewport) */}
@@ -13162,7 +13502,11 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                             {(layer.type === 'image' || (layer.type === 'blank' && layer.dataUrl)) && (
                               <div style={{ position: 'relative', width: '100%', height: '100%' }}>
                                 <img
-                                  src={layer.dataUrl || (layer.id === 'background' ? currentDataUrl : '')}
+                                  src={
+                                    isPerspectiveCropTool && perspectivePreview?.dataUrl && perspectivePreview.targetLayerId === layer.id
+                                      ? perspectivePreview.dataUrl
+                                      : (layer.dataUrl || (layer.id === 'background' ? currentDataUrl : ''))
+                                  }
                                   alt={layer.name || 'Layer'}
                                   draggable={false}
                                   style={{
@@ -13181,22 +13525,6 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                                       inset: 0,
                                       backgroundColor: layer.styles.colorOverlay.color || '#ffffff',
                                       opacity: (layer.styles.colorOverlay.opacity ?? 80) / 100,
-                                      mixBlendMode: layer.styles.colorOverlay.blendMode && layer.styles.colorOverlay.blendMode !== 'normal'
-                                        ? layer.styles.colorOverlay.blendMode
-                                        : 'source-atop',
-                                      maskImage: `url(${layer.dataUrl || (layer.id === 'background' ? currentDataUrl : '')})`,
-                                      WebkitMaskImage: `url(${layer.dataUrl || (layer.id === 'background' ? currentDataUrl : '')})`,
-                                      maskSize: '100% 100%',
-                                      WebkitMaskSize: '100% 100%',
-                                      pointerEvents: 'none',
-                                    }}
-                                  />
-                                )}
-                                {layer.styles?.gradientOverlay?.enabled && (
-                                  <div
-                                    style={{
-                                      position: 'absolute',
-                                      inset: 0,
                                       background: `#282828`,
                                       opacity: (layer.styles.gradientOverlay.opacity ?? 85) / 100,
                                       maskImage: `url(${layer.dataUrl || (layer.id === 'background' ? currentDataUrl : '')})`,
@@ -13940,45 +14268,78 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                     }}
                   >
                     {/* 1. LAYER TRANSFORM CONTROLS: Selection Frame and 8 Transform Handles (Move Tool Only) */}
-                    {isMoveTool && selectedLayerIds.length > 1 && (
-                      <MultiTransformOverlay
-                        layers={layers.filter((l) => selectedLayerIds.includes(l.id) && !l.locked && !isLayerEffectivelyHidden(l, layers))}
-                        zoom={zoom}
-                        onUpdateLayers={(updatesMap, recordHistory = false) => {
-                          const nextLayers = layersRef.current.map((l) => {
-                            if (updatesMap[l.id]) {
-                              return { ...l, ...updatesMap[l.id] };
+                    {isMoveTool && (() => {
+                      const activeIds = selectedLayerIds.length > 0 ? selectedLayerIds : (selectedLayerId ? [selectedLayerId] : []);
+                      const selectedObjs = layers.filter((l) => activeIds.includes(l.id));
+                      const hasGroupSelected = selectedObjs.some((l) => l.type === 'group' || l.isGroup);
+                      if (selectedObjs.length <= 1 && !hasGroupSelected) return null;
+
+                      const expandedIds = new Set();
+                      selectedObjs.forEach((l) => {
+                        if (l.type === 'group' || l.isGroup) {
+                          if (!l.locked && !isLayerEffectivelyHidden(l, layers)) {
+                            getDescendantIds(l.id, layers).forEach((dId) => expandedIds.add(dId));
+                          }
+                        } else {
+                          expandedIds.add(l.id);
+                        }
+                      });
+
+                      const targetLayers = layers.filter(
+                        (l) =>
+                          expandedIds.has(l.id) &&
+                          l.type !== 'group' &&
+                          !l.isGroup &&
+                          !l.locked &&
+                          !isLayerEffectivelyHidden(l, layers)
+                      );
+                      if (targetLayers.length === 0) return null;
+
+                      return (
+                        <MultiTransformOverlay
+                          layers={targetLayers}
+                          zoom={zoom}
+                          onUpdateLayers={(updatesMap, recordHistory = false) => {
+                            layerPointerDownTimeRef.current = Date.now();
+                            const nextLayers = layersRef.current.map((l) => {
+                              if (updatesMap[l.id]) {
+                                return { ...l, ...updatesMap[l.id] };
+                              }
+                              return l;
+                            });
+                            setLayers(nextLayers);
+                            layersRef.current = nextLayers;
+                            if (recordHistory) {
+                              pushHistory(null, nextLayers, hasGroupSelected ? 'Transform Group' : 'Transform Multiple Layers');
                             }
-                            return l;
-                          });
-                          setLayers(nextLayers);
-                          layersRef.current = nextLayers;
-                          if (recordHistory) {
-                            pushHistory(null, nextLayers, 'Transform Multiple Layers');
-                          }
-                        }}
-                        onCommitTransform={() => {
-                          pushHistory(null, layersRef.current, 'Transform Multiple Layers');
-                        }}
-                        onModifierClick={(e) => {
-                          if (!stageRef.current) return;
-                          const rect = stageRef.current.getBoundingClientRect();
-                          const effZoom = zoomRef.current || 1;
-                          const cx = Math.round((e.clientX - rect.left) / effZoom);
-                          const cy = Math.round((e.clientY - rect.top) / effZoom);
-                          const hits = findHitLayersAtPoint(cx, cy, layersRef.current, selectedLayerId, selectedLayerIds);
-                          if (hits.length > 0) {
-                            handleSelectLayer(hits[0].id, true, false);
-                          }
-                        }}
-                      />
-                    )}
+                          }}
+                          onCommitTransform={() => {
+                            layerPointerDownTimeRef.current = Date.now();
+                            pushHistory(null, layersRef.current, hasGroupSelected ? 'Transform Group' : 'Transform Multiple Layers');
+                          }}
+                          onModifierClick={(e) => {
+                            if (!stageRef.current) return;
+                            const rect = stageRef.current.getBoundingClientRect();
+                            const effZoom = zoomRef.current || 1;
+                            const cx = Math.round((e.clientX - rect.left) / effZoom);
+                            const cy = Math.round((e.clientY - rect.top) / effZoom);
+                            const hits = findHitLayersAtPoint(cx, cy, layersRef.current, selectedLayerId, selectedLayerIds);
+                            if (hits.length > 0) {
+                              const resolvedId = resolveSelectionTargetId(hits[0].id, layersRef.current, selectionModeRef.current);
+                              handleSelectLayer(resolvedId, true, false);
+                            }
+                          }}
+                        />
+                      );
+                    })()}
 
                     {isMoveTool && selectedLayerIds.length <= 1 &&
                       layers
                         .filter(
                           (l) =>
                             (selectedLayerIds.includes(l.id) || l.id === selectedLayerId) &&
+                            l.type !== 'group' &&
+                            !l.isGroup &&
                             !l.locked &&
                             !isLayerEffectivelyHidden(l, layers)
                         )
@@ -14030,9 +14391,12 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                                       const curIdx = hitLayers.findIndex((l) => l.id === layer.id);
                                       targetHit = curIdx >= 0 ? hitLayers[(curIdx + 1) % hitLayers.length] : hitLayers[1];
                                     }
-                                    if (targetHit && targetHit.id !== layer.id) {
+                                    const resolvedTargetId = targetHit
+                                      ? resolveSelectionTargetId(targetHit.id, layersRef.current, selectionModeRef.current)
+                                      : null;
+                                    if (resolvedTargetId && resolvedTargetId !== layer.id) {
                                       e.stopPropagation();
-                                      handleLayerPointerDown(e, targetHit.id, 'move');
+                                      handleLayerPointerDown(e, resolvedTargetId, 'move');
                                       return;
                                     }
                                   }

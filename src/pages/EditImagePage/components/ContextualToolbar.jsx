@@ -209,6 +209,8 @@ export function ContextualToolbar({
   currentHeight = 600,
   zoom = 1,
   // Select / Move props
+  selectionMode = 'layer',
+  onSelectionModeChange,
   lockAspectRatio = false,
   onToggleLockAspect,
   onAlignLayers,
@@ -587,6 +589,26 @@ export function ContextualToolbar({
         className={`${styles.contextualScrollArea} ${effectiveView === 'text' ? styles.contextualScrollAreaText : ''
           }`}
       >
+        {/* Selection Mode (Select Layer / Select Group) for Move Tool */}
+        {(activeTool === 'move' || !activeTool) && effectiveView !== 'transform' && (
+          <>
+            <div className={styles.inputFieldGroup} title="Canvas Click Selection Mode">
+              <span className={styles.inputLabel}>Selection Mode:</span>
+              <select
+                value={selectionMode}
+                onChange={(e) => onSelectionModeChange?.(e.target.value)}
+                className={styles.selectInput}
+                data-testid="select-selection-mode"
+                aria-label="Selection Mode"
+              >
+                <option value="layer">Select Layer</option>
+                <option value="group">Select Group</option>
+              </select>
+            </div>
+            <div className={styles.divider} />
+          </>
+        )}
+
         {/* ===================================================================
             0. FREE TRANSFORM MODE (Ctrl + T)
             =================================================================== */}

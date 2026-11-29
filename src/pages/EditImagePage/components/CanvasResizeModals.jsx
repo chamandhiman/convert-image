@@ -244,10 +244,11 @@ export function CanvasSizeModal({
           </div>
 
           {/* Units & Relative Sizing */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: '0.78rem' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+          <div className={styles.relativeUnitsRow}>
+            <label className={styles.relativeCheckLabel}>
               <input
                 type="checkbox"
+                className={styles.relativeCheckbox}
                 checked={relative}
                 onChange={(e) => {
                   const nextRel = e.target.checked;
@@ -264,7 +265,7 @@ export function CanvasSizeModal({
               />
               <span>Relative</span>
             </label>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <div className={styles.unitsControl}>
               <span>Units:</span>
               <select
                 value={unit}
@@ -292,17 +293,7 @@ export function CanvasSizeModal({
           </div>
 
           {willClip && (
-            <div
-              data-testid="canvas-clipping-warning"
-              style={{
-                padding: '6px 10px',
-                borderRadius: 6,
-                background: 'rgba(245, 158, 11, 0.14)',
-                border: '1px solid rgba(245, 158, 11, 0.45)',
-                color: '#fbbf24',
-                fontSize: '0.74rem',
-              }}
-            >
+            <div data-testid="canvas-clipping-warning" className={styles.clippingWarning}>
               The new canvas size ({previewTargetW} × {previewTargetH} px) is smaller than the current canvas; some clipping will occur.
             </div>
           )}
@@ -310,7 +301,7 @@ export function CanvasSizeModal({
           {/* Anchor Selector */}
           <div>
             <label className={styles.inputLabel} style={{ marginBottom: '6px', display: 'block' }}>
-              Anchor Point:
+              Anchor Point
             </label>
             <div className={styles.anchorRow}>
               <div className={styles.anchorGrid} data-testid="grid-canvas-anchor">
@@ -329,9 +320,12 @@ export function CanvasSizeModal({
               </div>
               <div className={styles.anchorLegend}>
                 Existing canvas is anchored at{' '}
-                <strong>{ANCHOR_POINTS.find((a) => a.id === anchor)?.label || 'Center'}</strong>.
+                <strong className={styles.anchorActiveName}>
+                  {ANCHOR_POINTS.find((a) => a.id === anchor)?.label || 'Middle Center'}
+                </strong>
+                .
                 {diffW !== 0 || diffH !== 0 ? (
-                  <div style={{ marginTop: '2px', color: '#ffffff', fontWeight: 600 }}>
+                  <div className={styles.anchorDiffText}>
                     Change: {diffW >= 0 ? `+${diffW}` : diffW} px W, {diffH >= 0 ? `+${diffH}` : diffH} px H
                   </div>
                 ) : null}
@@ -342,13 +336,13 @@ export function CanvasSizeModal({
           {/* Canvas Background Choice */}
           <div>
             <label className={styles.inputLabel} style={{ marginBottom: '6px', display: 'block' }}>
-              Extension Canvas Fill:
+              Extension Canvas Fill
             </label>
             <div className={styles.bgChoiceRow}>
               {[
-                { id: 'transparent', label: 'Transparent' },
-                { id: 'white', label: 'White' },
-                { id: 'custom', label: 'Custom' },
+                { id: 'transparent', label: 'Transparent', swatchClass: styles.bgSwatchTransparent },
+                { id: 'white', label: 'White', swatchClass: styles.bgSwatchWhite },
+                { id: 'custom', label: 'Custom', swatchClass: styles.bgSwatchCustom },
               ].map((opt) => (
                 <label
                   key={opt.id}
@@ -362,6 +356,7 @@ export function CanvasSizeModal({
                     onChange={() => setBgOption(opt.id)}
                     className={styles.bgOptionRadio}
                   />
+                  <span className={`${styles.bgSwatch} ${opt.swatchClass}`} aria-hidden="true" />
                   <span>{opt.label}</span>
                 </label>
               ))}
@@ -668,7 +663,7 @@ export function ImageResizeModal({
           {/* New Size Summary */}
           <div className={styles.currentDimsBanner}>
             <span>Resampled Result:</span>
-            <span className={styles.dimsValue} style={{ color: '#ffffff' }}>
+            <span className={styles.dimsValue}>
               {numW} × {numH} px ({newMp} MP)
             </span>
           </div>

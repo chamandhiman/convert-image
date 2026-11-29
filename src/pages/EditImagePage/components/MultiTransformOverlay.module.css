@@ -117,8 +117,7 @@
   height: 18px;
   margin-left: -9px;
   margin-top: -9px;
-  pointer-events: auto;
-  cursor: crosshair;
+  pointer-events: none;
   z-index: 66;
   display: flex;
   align-items: center;

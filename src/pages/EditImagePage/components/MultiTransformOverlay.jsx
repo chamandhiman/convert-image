@@ -314,6 +314,7 @@ export function MultiTransformOverlay({
           }
           handlePointerDown(e, 'move');
         }}
+        onClick={(e) => e.stopPropagation()}
         onDoubleClick={() => onCommitTransform?.(true)}
         title="Drag to move all selected objects (Double-click to apply)"
         data-testid="multi-drag-surface"

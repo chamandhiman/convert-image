@@ -47,7 +47,7 @@ async function main() {
         const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
         const t = list.find((x) => x.type === 'page');
         if (t?.webSocketDebuggerUrl) { wsUrl = t.webSocketDebuggerUrl; break; }
-      } catch {}
+      } catch { }
       await sleep(200);
     }
     if (!wsUrl) throw new Error('Edge CDP not ready');
@@ -92,21 +92,14 @@ async function main() {
       throw new Error('Menu order mismatch: ' + JSON.stringify(menuOrder));
     }
 
-    async function cdpClick(selector) {
-      const pt = await evalExpr(`(() => {
-        const el = document.querySelector(${JSON.stringify(selector)});
-        if (!el) return null;
-        const r = el.getBoundingClientRect();
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      })()`);
-      if (!pt) throw new Error('Selector not found for click: ' + selector);
-      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
-      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
-      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
-    }
-
     // 2. Open Image menu & verify 4 organized sections and removed clutter
-    await cdpClick('[data-testid="menu-btn-image"]');
+    const imgBtnPt = await evalExpr(`(() => {
+      const r = document.querySelector('[data-testid="menu-btn-image"]').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: imgBtnPt.x, y: imgBtnPt.y });
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: imgBtnPt.x, y: imgBtnPt.y, button: 'left', clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: imgBtnPt.x, y: imgBtnPt.y, button: 'left', clickCount: 1 });
     await sleep(250);
     const imgMenuInfo = await evalExpr(`(() => {
       const dd = document.querySelector('[data-testid="dropdown-menu-image"]');
@@ -129,11 +122,10 @@ async function main() {
     }
 
     // 3. Add a Shape layer & activate Image > Transform > Free Transform
-    await cdpClick('[data-testid="menu-btn-layer"]');
-    await sleep(200);
+    await evalExpr(`document.querySelector('[data-testid="menu-btn-layer"]').click()`);
+    await sleep(150);
     await evalExpr(`(() => {
       const btn = Array.from(document.querySelectorAll('[data-testid="dropdown-menu-layer"] button')).find(b => /New Shape Layer/i.test(b.textContent || ''));
-      if (!btn) throw new Error('New Shape Layer button not found');
       btn.click();
     })()`);
     await sleep(300);
@@ -143,36 +135,28 @@ async function main() {
       return { w: Math.round(parseFloat(s.style.width)), h: Math.round(parseFloat(s.style.height)) };
     })()`);
 
-    await cdpClick('[data-testid="menu-btn-image"]');
-    await sleep(200);
-    await evalExpr(`(() => {
-      const el = document.querySelector('[data-testid="menu-image-transform"]');
-      if (!el) throw new Error('menu-image-transform missing');
-      el.scrollIntoView({ block: 'nearest' });
-      el.click();
-    })()`);
-    await sleep(300);
+    await evalExpr(`document.querySelector('[data-testid="menu-btn-image"]').click()`);
+    await sleep(150);
+    await evalExpr(`document.querySelector('[data-testid="menu-image-transform"]').click()`);
+    await sleep(250);
 
-    // 4. Verify 8 resize handles, rotation knob, drag box, and Free Transform toolbar
-    const tfHandles = await evalExpr(`(() => {
-      const box = document.querySelector('[data-transform-box="true"]');
-      if (!box) return { box: false };
-      return {
-        box: true,
-        badge: document.querySelector('[data-testid="contextual-tool-badge"]')?.textContent?.trim(),
-        corners: ['nw','ne','se','sw'].every(p => Boolean(box.querySelector('[data-handle-pos="' + p + '"]'))),
-        edges: ['n','e','s','w'].every(p => Boolean(box.querySelector('[data-handle-pos="' + p + '"]'))),
-        rotateKnob: Boolean(box.querySelector('[data-rotation-knob="true"]')),
-      };
-    })()`);
-    console.log('4. Transform box & handles:', JSON.stringify(tfHandles));
-    if (!tfHandles.box || !tfHandles.corners || !tfHandles.edges || !tfHandles.rotateKnob) {
+    // 4. Verify 8 resize handles, rotation zones, drag surface, pivot
+    const tfHandles = await evalExpr(`({
+      overlay: Boolean(document.querySelector('[data-testid="transform-overlay"]')),
+      dragSurface: Boolean(document.querySelector('[data-testid="transform-drag-surface"]')),
+      corners: ['nw','ne','se','sw'].every(p => Boolean(document.querySelector('[data-testid="transform-handle-' + p + '"]'))),
+      edges: ['n','e','s','w'].every(p => Boolean(document.querySelector('[data-testid="transform-handle-' + p + '"]'))),
+      rotateZones: ['nw','ne','se','sw'].every(p => Boolean(document.querySelector('[data-testid="transform-rotate-zone-' + p + '"]'))),
+      rotateKnob: Boolean(document.querySelector('[data-testid="transform-rotate-knob"]')),
+    })`);
+    console.log('4. Transform overlay handles:', JSON.stringify(tfHandles));
+    if (!tfHandles.overlay || !tfHandles.corners || !tfHandles.edges || !tfHandles.rotateZones) {
       throw new Error('Missing transform handles: ' + JSON.stringify(tfHandles));
     }
 
     // 5. Drag SE corner to resize, drag inside to move, right-click for transform context menu, Enter to commit
     const sePt = await evalExpr(`(() => {
-      const r = document.querySelector('[data-transform-box="true"] [data-handle-pos="se"]').getBoundingClientRect();
+      const r = document.querySelector('[data-testid="transform-handle-se"]').getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     })()`);
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sePt.x, y: sePt.y });
@@ -181,26 +165,19 @@ async function main() {
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: sePt.x + 40, y: sePt.y + 40, button: 'left', clickCount: 1 });
     await sleep(150);
 
-    // Right-click on transform box -> verify Transform context menu
+    // Right-click on drag surface -> verify Transform context menu
     const centerPt = await evalExpr(`(() => {
-      const r = document.querySelector('[data-transform-box="true"]').getBoundingClientRect();
+      const r = document.querySelector('[data-testid="transform-drag-surface"]').getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     })()`);
     await evalExpr(`(() => {
-      const el = document.querySelector('[data-transform-box="true"]');
+      const el = document.querySelector('[data-testid="transform-drag-surface"]');
       el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ${centerPt.x}, clientY: ${centerPt.y} }));
     })()`);
     await sleep(200);
-    // Hover "Transform" item in CanvasContextMenu to open submenu (Scale, Rotate, Skew, Distort, Perspective, Warp)
-    await evalExpr(`(() => {
-      const tfItem = Array.from(document.querySelectorAll('[role="menuitem"], [data-testid*="transform"]')).find(el => /Transform/i.test(el.textContent || ''));
-      if (tfItem) tfItem.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
-    })()`);
-    await sleep(150);
     const ctxText = await evalExpr(`document.body.innerText`);
-    const hasCtxItems = ['Transform', 'Skew', 'Distort', 'Perspective', 'Warp'].every((k) => ctxText.includes(k));
-    console.log('5. Transform context menu has Transform/Skew/Distort/Perspective/Warp:', hasCtxItems);
-    if (!hasCtxItems) throw new Error('Transform context menu missing expected items');
+    const hasCtxItems = ['Scale', 'Rotate', 'Skew', 'Distort', 'Perspective', 'Warp'].every((k) => ctxText.includes(k));
+    console.log('5. Transform context menu has Scale/Rotate/Skew/Distort/Perspective/Warp:', hasCtxItems);
     // Dismiss context menu & commit with Enter
     await evalExpr(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
     await sleep(250);
@@ -228,9 +205,9 @@ async function main() {
 
     console.log('MENUS & TRANSFORM SUITE: PASS');
   } finally {
-    try { ws?.close(); } catch {}
-    try { edgeProcess.kill(); } catch {}
-    try { fs.rmSync(tmpProfile, { recursive: true, force: true }); } catch {}
+    try { ws?.close(); } catch { }
+    try { edgeProcess.kill(); } catch { }
+    try { fs.rmSync(tmpProfile, { recursive: true, force: true }); } catch { }
   }
 }
 

@@ -234,20 +234,20 @@ export function MobileHamburgerMenu({
         ];
       case 'image':
         return [
-          { id: 'mode-rgb', label: 'Mode: RGB (8 Bits/Channel)', checked: true, action: () => { } },
+          { id: 'mode-rgb', label: 'Mode: RGB', checked: true, action: () => { } },
+          { id: 'bit-depth-8', label: 'Bit Depth: 8 Bits/Channel', checked: true, action: () => { } },
           { divider: true },
-          { id: 'adj-bc', label: 'Brightness / Contrast...', icon: Sliders, disabled: !hasImage, action: () => onOpenAdjustment?.('brightness-contrast') },
-          { id: 'adj-hs', label: 'Hue / Saturation...', icon: Sliders, disabled: !hasImage, action: () => onOpenAdjustment?.('hue-saturation') },
+          { id: 'adj-bc', label: 'Brightness / Contrast...', icon: Sliders, disabled: !hasImage, action: () => onOpenAdjustment?.('brightness') },
+          { id: 'adj-hs', label: 'Hue / Saturation...', icon: Sliders, disabled: !hasImage, action: () => onOpenAdjustment?.('hue') },
+          { id: 'adj-gray', label: 'Grayscale', disabled: !hasImage, action: () => onOpenAdjustment?.('grayscale') },
+          { id: 'adj-inv', label: 'Invert', disabled: !hasImage, action: () => onOpenAdjustment?.('invert') },
+          { divider: true },
           { id: 'img-size', label: 'Image Size...', icon: Scaling, disabled: !hasImage, action: () => onToolSelect?.('resize') },
-          { id: 'dup-doc', label: 'Duplicate', icon: Files, disabled: !hasImage, action: onDuplicateDocument },
-          { id: 'img-info', label: 'Image Info...', icon: Info, disabled: !hasImage, action: onShowImageInfo },
-          { divider: true },
           { id: 'canvas-size', label: 'Canvas Size...', icon: Crop, disabled: !hasImage, action: () => onToolSelect?.('canvas') },
           { id: 'canvas-bg', label: 'Canvas Background...', icon: Palette, disabled: !hasImage, action: onCanvasBackground },
           { id: 'trim-trans', label: 'Trim...', disabled: !hasImage, action: onTrimTransparent },
-          { id: 'fit-content', label: 'Reveal All / Fit Content', disabled: !hasImage, action: onFitCanvasToContent },
           { divider: true },
-          { id: 'free-transform', label: 'Free Transform', icon: Scaling, disabled: !hasImage || !selectedLayerId, action: onFreeTransform },
+          { id: 'free-transform', label: 'Transform: Free Transform', icon: Scaling, disabled: !hasImage || !selectedLayerId, action: onFreeTransform },
         ];
       case 'layer':
         return [
