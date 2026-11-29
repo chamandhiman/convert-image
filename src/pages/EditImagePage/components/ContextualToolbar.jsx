@@ -49,6 +49,7 @@ import {
   Maximize2,
   Link2,
   Link2Off,
+  ArrowRightLeft,
 } from 'lucide-react';
 import { BLEND_MODE_GROUPS } from '../utils/layerEffectsCompositor';
 import {
@@ -91,12 +92,14 @@ const SHAPE_OPTIONS = [
 
 
 const CROP_RATIOS = [
-  { id: 'free', label: 'Freeform' },
+  { id: 'free', label: 'Free' },
+  { id: 'original', label: 'Original Ratio' },
   { id: '1:1', label: '1:1' },
-  { id: '16:9', label: '16:9' },
   { id: '4:3', label: '4:3' },
-  { id: '9:16', label: '9:16' },
   { id: '3:2', label: '3:2' },
+  { id: '16:9', label: '16:9' },
+  { id: '9:16', label: '9:16' },
+  { id: 'custom', label: 'Custom' },
 ];
 
 const FONT_FAMILIES = [
@@ -274,9 +277,31 @@ export function ContextualToolbar({
   // Crop props
   cropPreset = 'free',
   onSelectCropPreset,
-  cropBox = { width: 0, height: 0 },
+  cropBox = { x: 0, y: 0, width: 0, height: 0 },
+  onCropBoxChange,
+  cropAngle = 0,
+  onCropAngleChange,
+  cropOverlayMode = 'thirds',
+  onCropOverlayModeChange,
+  cropDeletePixels = true,
+  onCropDeletePixelsChange,
+  cropResolution = 72,
+  onCropResolutionChange,
+  cropStraightenActive = false,
+  onToggleCropStraighten,
+  onSwapCropOrientation,
+  onClearCrop,
+  customRatioW = 1,
+  customRatioH = 1,
+  onCustomRatioChange,
   onApplyCrop,
   onCancelCrop,
+  // Perspective Crop props
+  perspectiveShowGrid = true,
+  onTogglePerspectiveGrid,
+  onResetPerspectiveCrop,
+  onApplyPerspectiveCrop,
+  onCancelPerspectiveCrop,
   // Resize props
   resizeWidth = 800,
   resizeHeight = 600,
@@ -443,6 +468,7 @@ export function ContextualToolbar({
   let effectiveView = 'select-empty';
   if (activeTransformMode) effectiveView = 'transform';
   else if (activeTool === 'crop') effectiveView = 'crop';
+  else if (activeTool === 'perspective-crop') effectiveView = 'perspective-crop';
   else if (activeTool === 'resize') effectiveView = 'resize';
   else if (activeTool === 'rotate') effectiveView = 'rotate';
   else if (activeTool === 'canvas') effectiveView = 'canvas';
@@ -2355,31 +2381,141 @@ export function ContextualToolbar({
               <span>Crop</span>
             </div>
 
-            {/* Ratio Presets */}
-            <div className={styles.btnGroup} data-testid="crop-presets-group">
-              {CROP_RATIOS.map((ratio) => (
-                <button
-                  key={ratio.id}
-                  type="button"
-                  className={`${styles.presetBtn} ${cropPreset === ratio.id ? styles.presetBtnActive : ''}`}
-                  onClick={() => onSelectCropPreset?.(ratio.id)}
-                  data-testid={`crop-ratio-${ratio.id}`}
-                >
-                  {ratio.label}
-                </button>
-              ))}
+            {/* Ratio Selector */}
+            <div className={styles.inputFieldGroup} title="Aspect Ratio Preset">
+              <span className={styles.inputLabel}>Ratio:</span>
+              <select
+                value={cropPreset}
+                onChange={(e) => onSelectCropPreset?.(e.target.value)}
+                className={styles.selectInput}
+                data-testid="crop-ratio-select"
+              >
+                {CROP_RATIOS.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {cropPreset === 'custom' && (
+              <div className={styles.inputFieldGroup} title="Custom Ratio W:H">
+                <input
+                  type="number"
+                  min={1}
+                  value={customRatioW}
+                  onChange={(e) => onCustomRatioChange?.(Math.max(1, Number(e.target.value) || 1), customRatioH)}
+                  className={styles.textInput}
+                  style={{ width: 38 }}
+                  aria-label="Custom Ratio Width"
+                />
+                <span className={styles.inputSuffix}>:</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={customRatioH}
+                  onChange={(e) => onCustomRatioChange?.(customRatioW, Math.max(1, Number(e.target.value) || 1))}
+                  className={styles.textInput}
+                  style={{ width: 38 }}
+                  aria-label="Custom Ratio Height"
+                />
+              </div>
+            )}
+
+            <button
+              type="button"
+              className={styles.iconBtn}
+              onClick={onSwapCropOrientation}
+              title="Swap Portrait / Landscape Orientation"
+              data-testid="crop-swap-orientation-btn"
+            >
+              <ArrowRightLeft size={13} />
+            </button>
+
+            <div className={styles.vDivider} aria-hidden="true" />
+
+            {/* Editable Width × Height */}
+            <div className={styles.inputFieldGroup} title="Crop Width (px)">
+              <span className={styles.inputLabel}>W:</span>
+              <input
+                type="number"
+                min={1}
+                value={Math.round(cropBox.width || 0)}
+                onChange={(e) => {
+                  const w = Math.max(10, Number(e.target.value) || 10);
+                  onCropBoxChange?.((prev) => ({ ...prev, width: w }));
+                }}
+                className={styles.textInput}
+                style={{ width: 50 }}
+                data-testid="crop-width-input"
+              />
+              <span className={styles.inputLabel}>H:</span>
+              <input
+                type="number"
+                min={1}
+                value={Math.round(cropBox.height || 0)}
+                onChange={(e) => {
+                  const h = Math.max(10, Number(e.target.value) || 10);
+                  onCropBoxChange?.((prev) => ({ ...prev, height: h }));
+                }}
+                className={styles.textInput}
+                style={{ width: 50 }}
+                data-testid="crop-height-input"
+              />
             </div>
 
             <div className={styles.vDivider} aria-hidden="true" />
 
-            {/* Crop Width × Height Info */}
-            <div className={styles.inputFieldGroup} title="Crop dimensions">
-              <span className={styles.inputLabel}>Size</span>
-              <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#1e293b' }}>
-                {Math.round(cropBox.width)} × {Math.round(cropBox.height)}
-              </span>
-              <span className={styles.inputSuffix}>px</span>
+            {/* Overlay Grid Mode */}
+            <div className={styles.inputFieldGroup} title="Crop Overlay Guide">
+              <span className={styles.inputLabel}>Grid:</span>
+              <select
+                value={cropOverlayMode}
+                onChange={(e) => onCropOverlayModeChange?.(e.target.value)}
+                className={styles.selectInput}
+                data-testid="crop-overlay-select"
+              >
+                <option value="thirds">Rule of Thirds</option>
+                <option value="grid">Grid</option>
+                <option value="diagonal">Diagonal</option>
+                <option value="none">None</option>
+              </select>
             </div>
+
+            {/* Straighten Button */}
+            <button
+              type="button"
+              className={`${styles.presetBtn} ${cropStraightenActive ? styles.presetBtnActive : ''}`}
+              onClick={onToggleCropStraighten}
+              title="Straighten: Drag a reference line along a tilted horizon"
+              data-testid="crop-straighten-btn"
+            >
+              <RotateCw size={12} />
+              <span>Straighten{Math.abs(cropAngle) >= 0.1 ? ` (${cropAngle}°)` : ''}</span>
+            </button>
+
+            <label
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', cursor: 'pointer', padding: '0 4px' }}
+              title="Delete Cropped Pixels"
+            >
+              <input
+                type="checkbox"
+                checked={cropDeletePixels}
+                onChange={(e) => onCropDeletePixelsChange?.(e.target.checked)}
+                data-testid="crop-delete-pixels-checkbox"
+              />
+              <span>Delete Cropped</span>
+            </label>
+
+            <button
+              type="button"
+              className={styles.presetBtn}
+              onClick={onClearCrop}
+              title="Clear / Reset Crop Box"
+              data-testid="crop-clear-btn"
+            >
+              <span>Clear</span>
+            </button>
 
             <div className={styles.vDivider} aria-hidden="true" />
 
@@ -2392,7 +2528,7 @@ export function ContextualToolbar({
               title="Apply Crop (Enter)"
             >
               <Check size={12} />
-              <span>Apply Crop</span>
+              <span>Apply</span>
             </button>
             <button
               type="button"
@@ -2400,6 +2536,64 @@ export function ContextualToolbar({
               onClick={onCancelCrop}
               data-testid="crop-cancel-btn"
               title="Cancel Crop (Esc)"
+            >
+              <X size={12} />
+              <span>Cancel</span>
+            </button>
+          </>
+        )}
+
+        {/* ===================================================================
+            10B. PERSPECTIVE CROP TOOL CONTEXTUAL CONTROLS
+            =================================================================== */}
+        {effectiveView === 'perspective-crop' && (
+          <>
+            <div className={styles.toolBadge} data-testid="contextual-tool-badge">
+              <CropIcon size={13} className={styles.toolBadgeIcon} />
+              <span>Perspective Crop</span>
+            </div>
+
+            <label
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.74rem', cursor: 'pointer', padding: '0 6px' }}
+              title="Toggle Perspective Grid"
+            >
+              <input
+                type="checkbox"
+                checked={perspectiveShowGrid}
+                onChange={onTogglePerspectiveGrid}
+                data-testid="perspective-grid-toggle"
+              />
+              <span>Show Grid</span>
+            </label>
+
+            <button
+              type="button"
+              className={styles.presetBtn}
+              onClick={onResetPerspectiveCrop}
+              data-testid="perspective-reset-btn"
+              title="Reset 4 Perspective Corners"
+            >
+              <span>Reset</span>
+            </button>
+
+            <div className={styles.vDivider} aria-hidden="true" />
+
+            <button
+              type="button"
+              className={styles.actionBtnSuccess}
+              onClick={onApplyPerspectiveCrop}
+              data-testid="perspective-apply-btn"
+              title="Apply Perspective Crop (Enter)"
+            >
+              <Check size={12} />
+              <span>Apply</span>
+            </button>
+            <button
+              type="button"
+              className={styles.actionBtnCancel}
+              onClick={onCancelPerspectiveCrop}
+              data-testid="perspective-cancel-btn"
+              title="Cancel Perspective Crop (Esc)"
             >
               <X size={12} />
               <span>Cancel</span>

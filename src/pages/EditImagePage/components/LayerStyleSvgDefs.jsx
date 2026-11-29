@@ -20,8 +20,20 @@ export function hasSvgLayerEffects(styles) {
   );
 }
 
+function isLayerHiddenWithAncestors(layer, allLayers) {
+  if (!layer || layer.hidden) return true;
+  let cur = layer;
+  while (cur && cur.parentId) {
+    const parent = allLayers.find((l) => l.id === cur.parentId);
+    if (!parent) break;
+    if (parent.hidden) return true;
+    cur = parent;
+  }
+  return false;
+}
+
 export function LayerStyleSvgDefs({ layers = [] }) {
-  const styledLayers = (layers || []).filter((l) => !l.hidden && hasSvgLayerEffects(l.styles));
+  const styledLayers = (layers || []).filter((l) => !isLayerHiddenWithAncestors(l, layers) && hasSvgLayerEffects(l.styles));
   if (styledLayers.length === 0) return null;
 
   return (

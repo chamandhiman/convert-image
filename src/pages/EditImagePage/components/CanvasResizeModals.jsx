@@ -35,6 +35,8 @@ export function CanvasSizeModal({
 }) {
   const [width, setWidth] = useState(currentWidth);
   const [height, setHeight] = useState(currentHeight);
+  const [unit, setUnit] = useState('px');
+  const [relative, setRelative] = useState(false);
   const [lockAspect, setLockAspect] = useState(false);
   const [anchor, setAnchor] = useState(currentAnchor || 'mc');
   const [bgOption, setBgOption] = useState(currentBgOption || 'transparent');
@@ -47,6 +49,8 @@ export function CanvasSizeModal({
     if (isOpen) {
       setWidth(currentWidth);
       setHeight(currentHeight);
+      setUnit('px');
+      setRelative(false);
       setLockAspect(false);
       setAnchor(currentAnchor || 'mc');
       setBgOption(currentBgOption || 'transparent');
@@ -73,7 +77,7 @@ export function CanvasSizeModal({
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [isOpen, width, height, lockAspect, anchor, bgOption, customColor]);
+  }, [isOpen, width, height, unit, relative, lockAspect, anchor, bgOption, customColor]);
 
   if (!isOpen) return null;
 
@@ -109,9 +113,26 @@ export function CanvasSizeModal({
     });
   };
 
+  const computeTargetPx = (rawW, rawH) => {
+    const nw = parseFloat(rawW);
+    const nh = parseFloat(rawH);
+    const validW = Number.isFinite(nw) ? nw : 0;
+    const validH = Number.isFinite(nh) ? nh : 0;
+    if (relative) {
+      const dw = unit === '%' ? Math.round((currentWidth * validW) / 100) : Math.round(validW);
+      const dh = unit === '%' ? Math.round((currentHeight * validH) / 100) : Math.round(validH);
+      return {
+        targetW: Math.max(1, currentWidth + dw),
+        targetH: Math.max(1, currentHeight + dh),
+      };
+    }
+    const targetW = unit === '%' ? Math.max(1, Math.round((currentWidth * validW) / 100)) : Math.round(validW);
+    const targetH = unit === '%' ? Math.max(1, Math.round((currentHeight * validH) / 100)) : Math.round(validH);
+    return { targetW, targetH };
+  };
+
   const handleSubmit = () => {
-    const targetW = parseInt(width, 10);
-    const targetH = parseInt(height, 10);
+    const { targetW, targetH } = computeTargetPx(width, height);
     if (isNaN(targetW) || isNaN(targetH) || targetW <= 0 || targetH <= 0) return;
     if (isSubmitting) return;
 
@@ -126,8 +147,10 @@ export function CanvasSizeModal({
     onClose?.();
   };
 
-  const diffW = (parseInt(width, 10) || 0) - currentWidth;
-  const diffH = (parseInt(height, 10) || 0) - currentHeight;
+  const { targetW: previewTargetW, targetH: previewTargetH } = computeTargetPx(width, height);
+  const diffW = previewTargetW - currentWidth;
+  const diffH = previewTargetH - currentHeight;
+  const willClip = previewTargetW < currentWidth || previewTargetH < currentHeight;
 
   return (
     <div
@@ -144,10 +167,7 @@ export function CanvasSizeModal({
             <div className={styles.iconBadge}>
               <Layout size={16} />
             </div>
-            <div>
-              <h3 className={styles.modalTitle}>Canvas Size</h3>
-              <p className={styles.modalSubtitle}>Change document boundaries without scaling content</p>
-            </div>
+            <h3 className={styles.modalTitle}>Canvas Size</h3>
           </div>
           <button
             type="button"
@@ -180,7 +200,7 @@ export function CanvasSizeModal({
                 <input
                   id="canvas-modal-width"
                   type="number"
-                  min="1"
+                  min={relative ? '-16384' : '1'}
                   max="16384"
                   value={width}
                   onChange={(e) => handleWidthChange(e.target.value)}
@@ -188,7 +208,7 @@ export function CanvasSizeModal({
                   data-testid="input-canvas-modal-width"
                   autoFocus
                 />
-                <span className={styles.suffix}>px</span>
+                <span className={styles.suffix}>{unit}</span>
               </div>
             </div>
 
@@ -211,17 +231,81 @@ export function CanvasSizeModal({
                 <input
                   id="canvas-modal-height"
                   type="number"
-                  min="1"
+                  min={relative ? '-16384' : '1'}
                   max="16384"
                   value={height}
                   onChange={(e) => handleHeightChange(e.target.value)}
                   className={styles.numberInput}
                   data-testid="input-canvas-modal-height"
                 />
-                <span className={styles.suffix}>px</span>
+                <span className={styles.suffix}>{unit}</span>
               </div>
             </div>
           </div>
+
+          {/* Units & Relative Sizing */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: '0.78rem' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={relative}
+                onChange={(e) => {
+                  const nextRel = e.target.checked;
+                  setRelative(nextRel);
+                  if (nextRel) {
+                    setWidth(0);
+                    setHeight(0);
+                  } else {
+                    setWidth(unit === '%' ? 100 : currentWidth);
+                    setHeight(unit === '%' ? 100 : currentHeight);
+                  }
+                }}
+                data-testid="checkbox-canvas-relative"
+              />
+              <span>Relative</span>
+            </label>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <span>Units:</span>
+              <select
+                value={unit}
+                onChange={(e) => {
+                  const nextUnit = e.target.value;
+                  setUnit(nextUnit);
+                  if (relative) {
+                    setWidth(0);
+                    setHeight(0);
+                  } else if (nextUnit === '%') {
+                    setWidth(100);
+                    setHeight(100);
+                  } else {
+                    setWidth(currentWidth);
+                    setHeight(currentHeight);
+                  }
+                }}
+                className={styles.selectInput}
+                data-testid="select-canvas-unit"
+              >
+                <option value="px">Pixels (px)</option>
+                <option value="%">Percent (%)</option>
+              </select>
+            </div>
+          </div>
+
+          {willClip && (
+            <div
+              data-testid="canvas-clipping-warning"
+              style={{
+                padding: '6px 10px',
+                borderRadius: 6,
+                background: 'rgba(245, 158, 11, 0.14)',
+                border: '1px solid rgba(245, 158, 11, 0.45)',
+                color: '#fbbf24',
+                fontSize: '0.74rem',
+              }}
+            >
+              The new canvas size ({previewTargetW} × {previewTargetH} px) is smaller than the current canvas; some clipping will occur.
+            </div>
+          )}
 
           {/* Anchor Selector */}
           <div>
@@ -319,7 +403,7 @@ export function CanvasSizeModal({
             type="button"
             className={styles.btnApply}
             onClick={handleSubmit}
-            disabled={isSubmitting || !width || !height}
+            disabled={isSubmitting || previewTargetW <= 0 || previewTargetH <= 0}
             data-testid="btn-apply-canvas-modal"
           >
             <Check size={14} />
@@ -453,10 +537,7 @@ export function ImageResizeModal({
             <div className={styles.iconBadge}>
               <Scaling size={16} />
             </div>
-            <div>
-              <h3 className={styles.modalTitle}>Image Size</h3>
-              <p className={styles.modalSubtitle}>Resample image & scale layers proportionally</p>
-            </div>
+            <h3 className={styles.modalTitle}>Image Size</h3>
           </div>
           <button
             type="button"

@@ -35,6 +35,7 @@ import {
   RotateCw,
   Palette,
   Check,
+  Move,
   Files,
   Save,
   Info,
@@ -117,6 +118,8 @@ export function ApplicationMenuBar({
   onToggleRulers,
   showGuides = true,
   onToggleGuides,
+  onSelectSidePanelTab,
+  onToggleAssets,
   // Rotation / Transform callbacks
   onFreeTransform,
   onRotate90CW,
@@ -568,176 +571,6 @@ export function ApplicationMenuBar({
             )}
           </div>
 
-          {/* SELECT MENU */}
-          <div className={styles.menuItemContainer}>
-            <button
-              type="button"
-              className={`${styles.menuButton} ${activeMenu === 'select' ? styles.menuButtonActive : ''}`}
-              onClick={() => handleToggleMenu('select')}
-              data-testid="menu-btn-select"
-              aria-expanded={activeMenu === 'select'}
-            >
-              <span>Select</span>
-              <ChevronDown size={11} className={styles.menuChevron} />
-            </button>
-
-            {activeMenu === 'select' && (
-              <div className={styles.dropdownPopover} role="menu" data-testid="dropdown-menu-select">
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onSelectAll)}
-                  data-testid="menu-select-all"
-                >
-                  <span>Select All</span>
-                  <span className={styles.shortcutBadge}>Ctrl+A</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onSelectAllLayers)}
-                  data-testid="menu-select-all-layers"
-                >
-                  <span>Select All Layers</span>
-                  <span className={styles.shortcutBadge}>Ctrl+Alt+A</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage || (!activeSelection && (!selectedLayerIds || selectedLayerIds.length === 0) && !selectedLayerId)}
-                  onClick={() => handleItemClick(onDeselect)}
-                  data-testid="menu-select-deselect"
-                >
-                  <span>Deselect</span>
-                  <span className={styles.shortcutBadge}>Ctrl+D</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage || ((!selectedLayerIds || selectedLayerIds.length === 0) && !selectedLayerId)}
-                  onClick={() => handleItemClick(onDeselectLayers)}
-                  data-testid="menu-select-deselect-layers"
-                >
-                  <span>Deselect Layers</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage || !activeSelection}
-                  onClick={() => handleItemClick(onInvertSelection)}
-                  data-testid="menu-select-invert"
-                >
-                  <span>Inverse</span>
-                  <span className={styles.shortcutBadge}>Ctrl+Shift+I</span>
-                </button>
-
-                <div className={styles.dropdownDivider} />
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage || !activeSelection}
-                  onClick={() => handleItemClick(onConvertSelectionToMask)}
-                  data-testid="menu-select-mask"
-                >
-                  <span>Create Mask from Selection</span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* VIEW MENU */}
-          <div className={styles.menuItemContainer}>
-            <button
-              type="button"
-              className={`${styles.menuButton} ${activeMenu === 'view' ? styles.menuButtonActive : ''}`}
-              onClick={() => handleToggleMenu('view')}
-              data-testid="menu-btn-view"
-              aria-expanded={activeMenu === 'view'}
-            >
-              <span>View</span>
-              <ChevronDown size={11} className={styles.menuChevron} />
-            </button>
-
-            {activeMenu === 'view' && (
-              <div className={styles.dropdownPopover} role="menu" data-testid="dropdown-menu-view">
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  onClick={() => handleItemClick(() => onZoomChange?.(Math.min(zoom * 1.25, 5)))}
-                  data-testid="menu-view-zoomin"
-                >
-                  <span>Zoom In</span>
-                  <span className={styles.shortcutBadge}>Ctrl++</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  onClick={() => handleItemClick(() => onZoomChange?.(Math.max(zoom / 1.25, 0.1)))}
-                  data-testid="menu-view-zoomout"
-                >
-                  <span>Zoom Out</span>
-                  <span className={styles.shortcutBadge}>Ctrl+-</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  onClick={() => handleItemClick(onFitScreen)}
-                  data-testid="menu-view-fitscreen"
-                >
-                  <span>Fit on Screen</span>
-                  <span className={styles.shortcutBadge}>Ctrl+0</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  onClick={() => handleItemClick(() => onZoomChange?.(1))}
-                  data-testid="menu-view-100"
-                >
-                  <span>100% Zoom</span>
-                  <span className={styles.shortcutBadge}>Ctrl+1</span>
-                </button>
-
-                <div className={styles.dropdownDivider} />
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  onClick={() => handleItemClick(onToggleRulers)}
-                  data-testid="menu-view-rulers"
-                >
-                  <div className={styles.itemLabelGroup}>
-                    {showRulers && <Check size={12} className={styles.itemIcon} />}
-                    <span style={{ marginLeft: showRulers ? 0 : 20 }}>Rulers</span>
-                  </div>
-                  <span className={styles.shortcutBadge}>Ctrl+R</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  onClick={() => handleItemClick(onToggleGuides)}
-                  data-testid="menu-view-guides"
-                >
-                  <div className={styles.itemLabelGroup}>
-                    {showGuides && <Check size={12} className={styles.itemIcon} />}
-                    <span style={{ marginLeft: showGuides ? 0 : 20 }}>Guides</span>
-                  </div>
-                  <span className={styles.shortcutBadge}>Ctrl+;</span>
-                </button>
-              </div>
-            )}
-          </div>
-
           {/* IMAGE MENU */}
           <div className={styles.menuItemContainer}>
             <button
@@ -752,8 +585,148 @@ export function ApplicationMenuBar({
             </button>
 
             {activeMenu === 'image' && (
-              <div className={styles.dropdownPopover} role="menu" data-testid="dropdown-menu-image">
-                {/* 1. CANVAS SECTION */}
+              <div
+                className={styles.dropdownPopover}
+                style={{ maxHeight: '78vh', overflowY: 'auto', minWidth: '240px' }}
+                role="menu"
+                data-testid="dropdown-menu-image"
+              >
+                {/* 1. MODE SECTION */}
+                <div className={styles.subCategoryHeader} data-category-header="true">Mode</div>
+
+                <div
+                  className={styles.dropdownItem}
+                  style={{ cursor: 'default' }}
+                  data-testid="menu-image-mode-rgb"
+                >
+                  <span>RGB</span>
+                  <Check size={13} className={styles.checkIcon} />
+                </div>
+
+                <div
+                  className={styles.dropdownItem}
+                  style={{ cursor: 'default' }}
+                  data-testid="menu-image-depth-8"
+                >
+                  <span>8 Bits/Channel</span>
+                  <Check size={13} className={styles.checkIcon} />
+                </div>
+
+                <div className={styles.dropdownDivider} />
+
+                {/* 2. IMAGE SECTION */}
+                <div className={styles.subCategoryHeader} data-category-header="true">Image</div>
+
+                <div className={styles.subCategoryHeader} style={{ fontSize: '10px', opacity: 0.7 }}>Adjustments</div>
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(() => onOpenAdjustment?.('brightness'))}
+                  data-testid="menu-image-adj-brightness"
+                >
+                  <span>Brightness / Contrast...</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(() => onOpenAdjustment?.('hue'))}
+                  data-testid="menu-image-adj-hue"
+                >
+                  <span>Hue / Saturation...</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(() => onOpenAdjustment?.('exposure'))}
+                  data-testid="menu-image-adj-exposure"
+                >
+                  <span>Exposure...</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(() => onOpenAdjustment?.('levels'))}
+                  data-testid="menu-image-adj-levels"
+                >
+                  <span>Levels...</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(() => onOpenAdjustment?.('grayscale'))}
+                  data-testid="menu-image-adj-grayscale"
+                >
+                  <span>Grayscale</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(() => onOpenAdjustment?.('invert'))}
+                  data-testid="menu-image-adj-invert"
+                >
+                  <span>Invert</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(() => onOpenAdjustment?.('threshold'))}
+                  data-testid="menu-image-adj-threshold"
+                >
+                  <span>Threshold...</span>
+                </button>
+
+                <div className={styles.dropdownDivider} />
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(() => onToolSelect?.('resize'))}
+                  data-testid="menu-image-resize"
+                >
+                  <div className={styles.itemLabelGroup}>
+                    <Scaling size={13} className={styles.itemIcon} />
+                    <span>Image Size...</span>
+                  </div>
+                  <span className={styles.shortcutBadge}>{isMac ? 'Option+Cmd+I' : 'Ctrl+Alt+I'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(onDuplicateDocument)}
+                  data-testid="menu-image-duplicate"
+                >
+                  <div className={styles.itemLabelGroup}>
+                    <Copy size={13} className={styles.itemIcon} />
+                    <span>Duplicate</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(onShowImageInfo)}
+                  data-testid="menu-image-info"
+                >
+                  <div className={styles.itemLabelGroup}>
+                    <Info size={13} className={styles.itemIcon} />
+                    <span>Image Information...</span>
+                  </div>
+                </button>
+
+                <div className={styles.dropdownDivider} />
+
+                {/* 3. CANVAS SECTION */}
                 <div className={styles.subCategoryHeader} data-category-header="true">Canvas</div>
 
                 <button
@@ -787,63 +760,11 @@ export function ApplicationMenuBar({
                   type="button"
                   className={styles.dropdownItem}
                   disabled={!hasImage}
-                  onClick={() => handleItemClick(onRotate90CW)}
-                  data-testid="menu-image-canvas-rot90cw"
+                  onClick={() => handleItemClick(onTrimTransparent)}
+                  data-testid="menu-image-trim-transparent"
                 >
-                  <div className={styles.itemLabelGroup}>
-                    <RotateCw size={13} className={styles.itemIcon} />
-                    <span>Rotate Canvas 90° Clockwise</span>
-                  </div>
-                  <span className={styles.shortcutBadge}>{isMac ? 'Option+Cmd+Right' : 'Ctrl+Alt+Right'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onRotate90CCW)}
-                  data-testid="menu-image-canvas-rot90ccw"
-                >
-                  <div className={styles.itemLabelGroup}>
-                    <RotateCcw size={13} className={styles.itemIcon} />
-                    <span>Rotate Canvas 90° Counter-CW</span>
-                  </div>
-                  <span className={styles.shortcutBadge}>{isMac ? 'Option+Cmd+Left' : 'Ctrl+Alt+Left'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onRotate180)}
-                  data-testid="menu-image-canvas-rot180"
-                >
-                  <div className={styles.itemLabelGroup}>
-                    <RotateCw size={13} className={styles.itemIcon} />
-                    <span>Rotate Canvas 180°</span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onFlipCanvasH)}
-                  data-testid="menu-image-flip-canvas-h"
-                >
-                  <span>Flip Canvas Horizontal</span>
-                  <span className={styles.shortcutBadge}>{isMac ? 'Option+Cmd+H' : 'Ctrl+Alt+H'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onFlipCanvasV)}
-                  data-testid="menu-image-flip-canvas-v"
-                >
-                  <span>Flip Canvas Vertical</span>
-                  <span className={styles.shortcutBadge}>{isMac ? 'Option+Cmd+V' : 'Ctrl+Alt+V'}</span>
+                  <span>Trim...</span>
+                  <span className={styles.shortcutBadge}>{isMac ? 'Option+Cmd+T' : 'Ctrl+Alt+T'}</span>
                 </button>
 
                 <button
@@ -853,267 +774,26 @@ export function ApplicationMenuBar({
                   onClick={() => handleItemClick(onFitCanvasToContent)}
                   data-testid="menu-image-fit-canvas"
                 >
-                  <span>Fit Canvas to Content</span>
+                  <span>Reveal All / Fit Canvas to Content</span>
                 </button>
 
                 <div className={styles.dropdownDivider} />
 
-                {/* 2. IMAGE SECTION */}
-                <div className={styles.subCategoryHeader} data-category-header="true">Image</div>
+                {/* 4. TRANSFORM SECTION */}
+                <div className={styles.subCategoryHeader} data-category-header="true">Transform</div>
 
                 <button
                   type="button"
                   className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(() => onToolSelect?.('resize'))}
-                  data-testid="menu-image-resize"
+                  disabled={!hasImage || !selectedLayerId}
+                  onClick={() => handleItemClick(onFreeTransform)}
+                  data-testid="menu-image-transform"
                 >
                   <div className={styles.itemLabelGroup}>
-                    <Scaling size={13} className={styles.itemIcon} />
-                    <span>Image Size...</span>
+                    <Move size={13} className={styles.itemIcon} />
+                    <span>Free Transform</span>
                   </div>
-                  <span className={styles.shortcutBadge}>{isMac ? 'Option+Cmd+I' : 'Ctrl+Alt+I'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onImageResolution)}
-                  data-testid="menu-image-resolution"
-                >
-                  <span>Image Resolution...</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onRotate90CW)}
-                  data-testid="menu-image-rot90cw"
-                >
-                  <div className={styles.itemLabelGroup}>
-                    <RotateCw size={13} className={styles.itemIcon} />
-                    <span>Rotate Image 90° Clockwise</span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onRotate90CCW)}
-                  data-testid="menu-image-rot90ccw"
-                >
-                  <div className={styles.itemLabelGroup}>
-                    <RotateCcw size={13} className={styles.itemIcon} />
-                    <span>Rotate Image 90° Counter-CW</span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onRotate180)}
-                  data-testid="menu-image-rot180"
-                >
-                  <span>Rotate Image 180°</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onFlipH)}
-                  data-testid="menu-image-fliph"
-                >
-                  <span>Flip Image Horizontal</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onFlipV)}
-                  data-testid="menu-image-flipv"
-                >
-                  <span>Flip Image Vertical</span>
-                </button>
-
-                <div className={styles.dropdownDivider} />
-
-                {/* 3. IMAGE PROCESSING SECTION */}
-                <div className={styles.subCategoryHeader} data-category-header="true">Image Processing</div>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onTrimTransparent)}
-                  data-testid="menu-image-trim-transparent"
-                >
-                  <span>Trim Transparent Pixels</span>
-                  <span className={styles.shortcutBadge}>{isMac ? 'Option+Cmd+T' : 'Ctrl+Alt+T'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onTrimWhite)}
-                  data-testid="menu-image-trim-white"
-                >
-                  <span>Trim White Pixels</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onTrimTopLeft)}
-                  data-testid="menu-image-trim-topleft"
-                >
-                  <span>Trim Based on Top-Left Pixel</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage || !activeSelection}
-                  onClick={() => handleItemClick(onCropToSelection)}
-                  data-testid="menu-image-crop-selection"
-                >
-                  <span>Crop to Selection</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onCropToDocumentBounds)}
-                  data-testid="menu-image-crop-bounds"
-                >
-                  <span>Crop to Document Bounds</span>
-                </button>
-
-                <div className={styles.dropdownDivider} />
-
-                {/* 4. ADJUSTMENTS SECTION */}
-                <div className={styles.subCategoryHeader} data-category-header="true">Adjustments</div>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(() => onOpenAdjustment?.('brightness'))}
-                  data-testid="menu-image-adj-brightness"
-                >
-                  <span>Brightness / Contrast...</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(() => onOpenAdjustment?.('hue'))}
-                  data-testid="menu-image-adj-hue"
-                >
-                  <span>Hue / Saturation...</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(() => onOpenAdjustment?.('exposure'))}
-                  data-testid="menu-image-adj-exposure"
-                >
-                  <span>Exposure...</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(() => onOpenAdjustment?.('levels'))}
-                  data-testid="menu-image-adj-levels"
-                >
-                  <span>Levels...</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(() => onOpenAdjustment?.('grayscale'))}
-                  data-testid="menu-image-adj-grayscale"
-                >
-                  <span>Grayscale</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(() => onOpenAdjustment?.('invert'))}
-                  data-testid="menu-image-adj-invert"
-                >
-                  <span>Invert</span>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(() => onOpenAdjustment?.('threshold'))}
-                  data-testid="menu-image-adj-threshold"
-                >
-                  <span>Threshold...</span>
-                </button>
-
-                <div className={styles.dropdownDivider} />
-
-                {/* 5. OTHER OPERATIONS SECTION */}
-                <div className={styles.subCategoryHeader} data-category-header="true">Other Operations</div>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onShowImageInfo)}
-                  data-testid="menu-image-info"
-                >
-                  <div className={styles.itemLabelGroup}>
-                    <Info size={13} className={styles.itemIcon} />
-                    <span>Image Information...</span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onDuplicateDocument)}
-                  data-testid="menu-image-duplicate"
-                >
-                  <div className={styles.itemLabelGroup}>
-                    <Copy size={13} className={styles.itemIcon} />
-                    <span>Duplicate Image</span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  className={styles.dropdownItem}
-                  disabled={!hasImage}
-                  onClick={() => handleItemClick(onFlattenImage)}
-                  data-testid="menu-image-flatten"
-                >
-                  <div className={styles.itemLabelGroup}>
-                    <Layers size={13} className={styles.itemIcon} />
-                    <span>Flatten Image</span>
-                  </div>
+                  <span className={styles.shortcutBadge}>{isMac ? 'Cmd+T' : 'Ctrl+T'}</span>
                 </button>
               </div>
             )}
@@ -1325,46 +1005,85 @@ export function ApplicationMenuBar({
             )}
           </div>
 
-          {/* TYPE MENU */}
+          {/* SELECT MENU */}
           <div className={styles.menuItemContainer}>
             <button
               type="button"
-              className={`${styles.menuButton} ${activeMenu === 'type' ? styles.menuButtonActive : ''}`}
-              onClick={() => handleToggleMenu('type')}
-              data-testid="menu-btn-type"
-              aria-expanded={activeMenu === 'type'}
+              className={`${styles.menuButton} ${activeMenu === 'select' ? styles.menuButtonActive : ''}`}
+              onClick={() => handleToggleMenu('select')}
+              data-testid="menu-btn-select"
+              aria-expanded={activeMenu === 'select'}
             >
-              <span>Type</span>
+              <span>Select</span>
               <ChevronDown size={11} className={styles.menuChevron} />
             </button>
 
-            {activeMenu === 'type' && (
-              <div className={styles.dropdownPopover} role="menu" data-testid="dropdown-menu-type">
+            {activeMenu === 'select' && (
+              <div className={styles.dropdownPopover} role="menu" data-testid="dropdown-menu-select">
                 <button
                   type="button"
                   className={styles.dropdownItem}
                   disabled={!hasImage}
-                  onClick={() => handleItemClick(() => onToolSelect?.('text'))}
-                  data-testid="menu-type-tool"
+                  onClick={() => handleItemClick(onSelectAll)}
+                  data-testid="menu-select-all"
                 >
-                  <div className={styles.itemLabelGroup}>
-                    <Type size={13} className={styles.itemIcon} />
-                    <span>Horizontal Type Tool</span>
-                  </div>
-                  <span className={styles.shortcutBadge}>T</span>
+                  <span>Select All</span>
+                  <span className={styles.shortcutBadge}>Ctrl+A</span>
                 </button>
 
                 <button
                   type="button"
                   className={styles.dropdownItem}
                   disabled={!hasImage}
-                  onClick={() => handleItemClick(onAddTextLayer)}
-                  data-testid="menu-type-add-text"
+                  onClick={() => handleItemClick(onSelectAllLayers)}
+                  data-testid="menu-select-all-layers"
                 >
-                  <div className={styles.itemLabelGroup}>
-                    <Type size={13} className={styles.itemIcon} />
-                    <span>Add Text Layer</span>
-                  </div>
+                  <span>Select All Layers</span>
+                  <span className={styles.shortcutBadge}>Ctrl+Alt+A</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage || (!activeSelection && (!selectedLayerIds || selectedLayerIds.length === 0) && !selectedLayerId)}
+                  onClick={() => handleItemClick(onDeselect)}
+                  data-testid="menu-select-deselect"
+                >
+                  <span>Deselect</span>
+                  <span className={styles.shortcutBadge}>Ctrl+D</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage || ((!selectedLayerIds || selectedLayerIds.length === 0) && !selectedLayerId)}
+                  onClick={() => handleItemClick(onDeselectLayers)}
+                  data-testid="menu-select-deselect-layers"
+                >
+                  <span>Deselect Layers</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage || !activeSelection}
+                  onClick={() => handleItemClick(onInvertSelection)}
+                  data-testid="menu-select-invert"
+                >
+                  <span>Inverse</span>
+                  <span className={styles.shortcutBadge}>Ctrl+Shift+I</span>
+                </button>
+
+                <div className={styles.dropdownDivider} />
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage || !activeSelection}
+                  onClick={() => handleItemClick(onConvertSelectionToMask)}
+                  data-testid="menu-select-mask"
+                >
+                  <span>Create Mask from Selection</span>
                 </button>
               </div>
             )}
@@ -1379,7 +1098,7 @@ export function ApplicationMenuBar({
               data-testid="menu-btn-filters"
               aria-expanded={activeMenu === 'filters'}
             >
-              <span>Filters</span>
+              <span>Filter</span>
               <ChevronDown size={11} className={styles.menuChevron} />
             </button>
 
@@ -1412,29 +1131,191 @@ export function ApplicationMenuBar({
             )}
           </div>
 
-          {/* HELP MENU */}
+          {/* VIEW MENU */}
           <div className={styles.menuItemContainer}>
             <button
               type="button"
-              className={`${styles.menuButton} ${activeMenu === 'help' ? styles.menuButtonActive : ''}`}
-              onClick={() => handleToggleMenu('help')}
-              data-testid="menu-btn-help"
-              aria-expanded={activeMenu === 'help'}
+              className={`${styles.menuButton} ${activeMenu === 'view' ? styles.menuButtonActive : ''}`}
+              onClick={() => handleToggleMenu('view')}
+              data-testid="menu-btn-view"
+              aria-expanded={activeMenu === 'view'}
             >
-              <span>Help</span>
+              <span>View</span>
               <ChevronDown size={11} className={styles.menuChevron} />
             </button>
 
-            {activeMenu === 'help' && (
-              <div className={styles.dropdownPopover} role="menu" data-testid="dropdown-menu-help">
+            {activeMenu === 'view' && (
+              <div className={styles.dropdownPopover} role="menu" data-testid="dropdown-menu-view">
                 <button
                   type="button"
                   className={styles.dropdownItem}
-                  onClick={() =>
-                    handleItemClick(() => {
-                      onOpenShortcutsModal?.();
-                    })
-                  }
+                  onClick={() => handleItemClick(() => onZoomChange?.(Math.min(zoom * 1.25, 5)))}
+                  data-testid="menu-view-zoomin"
+                >
+                  <span>Zoom In</span>
+                  <span className={styles.shortcutBadge}>Ctrl++</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  onClick={() => handleItemClick(() => onZoomChange?.(Math.max(zoom / 1.25, 0.1)))}
+                  data-testid="menu-view-zoomout"
+                >
+                  <span>Zoom Out</span>
+                  <span className={styles.shortcutBadge}>Ctrl+-</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  onClick={() => handleItemClick(onFitScreen)}
+                  data-testid="menu-view-fitscreen"
+                >
+                  <span>Fit on Screen</span>
+                  <span className={styles.shortcutBadge}>Ctrl+0</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  onClick={() => handleItemClick(() => onZoomChange?.(1))}
+                  data-testid="menu-view-100"
+                >
+                  <span>100% Zoom</span>
+                  <span className={styles.shortcutBadge}>Ctrl+1</span>
+                </button>
+
+                <div className={styles.dropdownDivider} />
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  onClick={() => handleItemClick(onToggleRulers)}
+                  data-testid="menu-view-rulers"
+                >
+                  <div className={styles.itemLabelGroup}>
+                    {showRulers && <Check size={12} className={styles.itemIcon} />}
+                    <span style={{ marginLeft: showRulers ? 0 : 20 }}>Rulers</span>
+                  </div>
+                  <span className={styles.shortcutBadge}>Ctrl+R</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  onClick={() => handleItemClick(onToggleGuides)}
+                  data-testid="menu-view-guides"
+                >
+                  <div className={styles.itemLabelGroup}>
+                    {showGuides && <Check size={12} className={styles.itemIcon} />}
+                    <span style={{ marginLeft: showGuides ? 0 : 20 }}>Guides</span>
+                  </div>
+                  <span className={styles.shortcutBadge}>Ctrl+;</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* WINDOW MENU */}
+          <div className={styles.menuItemContainer}>
+            <button
+              type="button"
+              className={`${styles.menuButton} ${activeMenu === 'window' ? styles.menuButtonActive : ''}`}
+              onClick={() => handleToggleMenu('window')}
+              data-testid="menu-btn-window"
+              aria-expanded={activeMenu === 'window'}
+            >
+              <span>Window</span>
+              <ChevronDown size={11} className={styles.menuChevron} />
+            </button>
+
+            {activeMenu === 'window' && (
+              <div className={styles.dropdownPopover} role="menu" data-testid="dropdown-menu-window">
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  onClick={() => handleItemClick(() => onSelectSidePanelTab?.('properties'))}
+                  data-testid="menu-window-properties"
+                >
+                  <span>Properties</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  onClick={() => handleItemClick(() => onSelectSidePanelTab?.('layers'))}
+                  data-testid="menu-window-layers"
+                >
+                  <span>Layers</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  onClick={() => handleItemClick(() => onSelectSidePanelTab?.('history'))}
+                  data-testid="menu-window-history"
+                >
+                  <span>History</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  onClick={() => handleItemClick(() => onToggleAssets?.())}
+                  data-testid="menu-window-assets"
+                >
+                  <span>Assets Library</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* MORE MENU (Type & Help) */}
+          <div className={styles.menuItemContainer}>
+            <button
+              type="button"
+              className={`${styles.menuButton} ${activeMenu === 'more' ? styles.menuButtonActive : ''}`}
+              onClick={() => handleToggleMenu('more')}
+              data-testid="menu-btn-more"
+              aria-expanded={activeMenu === 'more'}
+            >
+              <span>More</span>
+              <ChevronDown size={11} className={styles.menuChevron} />
+            </button>
+
+            {activeMenu === 'more' && (
+              <div className={styles.dropdownPopover} role="menu" data-testid="dropdown-menu-more">
+                <div className={styles.subCategoryHeader} data-category-header="true">Type</div>
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(() => onToolSelect?.('text'))}
+                  data-testid="menu-type-tool"
+                >
+                  <div className={styles.itemLabelGroup}>
+                    <Type size={13} className={styles.itemIcon} />
+                    <span>Horizontal Type Tool</span>
+                  </div>
+                  <span className={styles.shortcutBadge}>T</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  disabled={!hasImage}
+                  onClick={() => handleItemClick(onAddTextLayer)}
+                  data-testid="menu-type-add-text"
+                >
+                  <div className={styles.itemLabelGroup}>
+                    <Type size={13} className={styles.itemIcon} />
+                    <span>Add Text Layer</span>
+                  </div>
+                </button>
+
+                <div className={styles.dropdownDivider} />
+                <div className={styles.subCategoryHeader} data-category-header="true">Help</div>
+                <button
+                  type="button"
+                  className={styles.dropdownItem}
+                  onClick={() => handleItemClick(() => onOpenShortcutsModal?.())}
                   data-testid="menu-item-keyboard-shortcuts"
                 >
                   <div className={styles.itemLabelGroup}>
@@ -1625,6 +1506,8 @@ export function ApplicationMenuBar({
       <MobileHamburgerMenu
         isOpen={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
+        onSelectSidePanelTab={onSelectSidePanelTab}
+        onToggleAssets={onToggleAssets}
         hasImage={hasImage}
         canUndo={canUndo}
         canRedo={canRedo}

@@ -481,8 +481,20 @@ export async function exportDocumentAsPsd(documentModel, layers = [], options = 
       cCtx.rect(0, 0, docWidth, docHeight);
       cCtx.clip();
 
+      const isHiddenWithAncestors = (layer) => {
+        if (!layer || layer.hidden) return true;
+        let cur = layer;
+        while (cur && cur.parentId) {
+          const parent = layers.find((l) => l.id === cur.parentId);
+          if (!parent) break;
+          if (parent.hidden) return true;
+          cur = parent;
+        }
+        return false;
+      };
+
       for (const layer of layers) {
-        if (layer.hidden) continue;
+        if (isHiddenWithAncestors(layer)) continue;
 
         const lw = Math.max(1, Math.round(layer.width || docWidth));
         const lh = Math.max(1, Math.round(layer.height || docHeight));

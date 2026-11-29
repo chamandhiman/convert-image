@@ -1,21 +1,27 @@
 .drawerBackdrop {
   position: fixed;
   inset: 0;
-  z-index: 3500;
-  background: rgba(0, 0, 0, 0.55);
+  z-index: 11000;
+  background: rgba(0, 0, 0, 0.58);
   display: flex;
   justify-content: flex-start;
+  touch-action: none;
 }
 
 .drawerSheet {
   width: min(310px, 86vw);
-  height: 100%;
+  height: 100dvh;
+  max-height: 100%;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   background: var(--ed-bg-surface, #242426);
   color: var(--ed-text-primary, #f4f4f5);
   border-right: 1px solid var(--ed-border, #3a3a3e);
   display: flex;
   flex-direction: column;
-  box-shadow: 8px 0 28px rgba(0, 0, 0, 0.45);
+  box-shadow: 8px 0 28px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 .drawerHeader {
@@ -56,16 +62,42 @@
   justify-content: center;
 }
 
-.drawerBody {
+.drawerViewport {
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.panelsTrack {
+  display: flex;
+  width: 200%;
+  height: 100%;
+  transform: translateX(0%);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.panelsTrackSubmenu {
+  transform: translateX(-50%);
+}
+
+.menuPanel {
+  width: 50%;
+  flex: 0 0 50%;
+  height: 100%;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 8px;
+  box-sizing: border-box;
 }
 
 .menuList {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .rootMenuItem,
@@ -74,21 +106,40 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 42px;
-  padding: 8px 12px;
+  min-height: 46px;
+  padding: 10px 12px;
   border-radius: 8px;
   border: none;
   background: transparent;
   color: var(--ed-text-primary, #f4f4f5);
-  font-size: 0.88rem;
+  font-size: 0.9rem;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 120ms ease;
+  box-sizing: border-box;
+}
+
+.subMenuItem {
+  min-height: 44px;
+  font-size: 0.88rem;
 }
 
 .rootMenuItem:hover,
 .subMenuItem:hover:not(:disabled) {
   background: var(--ed-bg-hover, #35353a);
+}
+
+.rootMenuItem:active,
+.subMenuItem:active:not(:disabled) {
+  background: var(--ed-bg-active, #424248);
+}
+
+.rootMenuItem:focus-visible,
+.subMenuItem:focus-visible {
+  outline: 2px solid var(--ed-border-strong, #71717a);
+  outline-offset: -2px;
 }
 
 .subMenuItem:disabled {
@@ -99,11 +150,15 @@
 .itemLeft {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  min-width: 0;
+  pointer-events: none;
 }
 
 .chevronRight {
-  opacity: 0.65;
+  opacity: 0.8;
+  flex-shrink: 0;
+  pointer-events: none;
 }
 
 .divider {
@@ -116,7 +171,7 @@
 .popoverBackdrop {
   position: fixed;
   inset: 0;
-  z-index: 3500;
+  z-index: 11000;
   background: rgba(0, 0, 0, 0.25);
 }
 

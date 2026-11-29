@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   ChevronRight,
@@ -46,13 +47,13 @@ import styles from './MobileEditorMenus.module.css';
 const ROOT_MENUS = [
   { id: 'file', label: 'File', icon: FileText },
   { id: 'edit', label: 'Edit', icon: Scissors },
-  { id: 'select', label: 'Select', icon: MousePointer },
-  { id: 'view', label: 'View', icon: Eye },
   { id: 'image', label: 'Image', icon: Sliders },
   { id: 'layer', label: 'Layer', icon: Layers },
-  { id: 'type', label: 'Type', icon: Type },
-  { id: 'filters', label: 'Filters', icon: Sparkles },
-  { id: 'help', label: 'Help', icon: HelpCircle },
+  { id: 'select', label: 'Select', icon: MousePointer },
+  { id: 'filters', label: 'Filter', icon: Sparkles },
+  { id: 'view', label: 'View', icon: Eye },
+  { id: 'window', label: 'Window', icon: Square },
+  { id: 'more', label: 'More', icon: HelpCircle },
 ];
 
 export function MobileHamburgerMenu({
@@ -137,11 +138,18 @@ export function MobileHamburgerMenu({
   onToolSelect,
   onOpenFilter,
   onOpenShortcutsModal,
+  onSelectSidePanelTab,
+  onToggleAssets,
 }) {
   const [activeSubmenu, setActiveSubmenu] = useState(null);
+  const [renderedSubmenu, setRenderedSubmenu] = useState(null);
+  const submenuPanelRef = useRef(null);
 
   useEffect(() => {
-    if (!isOpen) setActiveSubmenu(null);
+    if (!isOpen) {
+      setActiveSubmenu(null);
+      setRenderedSubmenu(null);
+    }
   }, [isOpen]);
 
   useEffect(() => {
@@ -154,6 +162,14 @@ export function MobileHamburgerMenu({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+
+  const openSubmenu = (menuId) => {
+    setRenderedSubmenu(menuId);
+    setActiveSubmenu(menuId);
+    if (submenuPanelRef.current) {
+      submenuPanelRef.current.scrollTop = 0;
+    }
+  };
 
   const runCmd = (fn) => {
     fn?.();
@@ -218,23 +234,20 @@ export function MobileHamburgerMenu({
         ];
       case 'image':
         return [
-          { id: 'img-size', label: 'Image / Canvas Size...', icon: Scaling, disabled: !hasImage, action: onImageResolution },
-          { id: 'canvas-bg', label: 'Canvas Background...', icon: Palette, disabled: !hasImage, action: onCanvasBackground },
-          { divider: true },
-          { id: 'flip-can-h', label: 'Flip Canvas Horizontal', disabled: !hasImage, action: onFlipCanvasH },
-          { id: 'flip-can-v', label: 'Flip Canvas Vertical', disabled: !hasImage, action: onFlipCanvasV },
-          { id: 'fit-content', label: 'Reveal All / Fit Content', disabled: !hasImage, action: onFitCanvasToContent },
-          { divider: true },
-          { id: 'crop-sel', label: 'Crop to Selection', icon: Crop, disabled: !hasImage || !activeSelection, action: onCropToSelection },
-          { id: 'crop-doc', label: 'Crop to Document Bounds', icon: Crop, disabled: !hasImage, action: onCropToDocumentBounds },
-          { id: 'trim-trans', label: 'Trim Transparent Pixels', disabled: !hasImage, action: onTrimTransparent },
-          { id: 'trim-white', label: 'Trim White Background', disabled: !hasImage, action: onTrimWhite },
-          { id: 'trim-tl', label: 'Trim Top-Left Color', disabled: !hasImage, action: onTrimTopLeft },
+          { id: 'mode-rgb', label: 'Mode: RGB (8 Bits/Channel)', checked: true, action: () => { } },
           { divider: true },
           { id: 'adj-bc', label: 'Brightness / Contrast...', icon: Sliders, disabled: !hasImage, action: () => onOpenAdjustment?.('brightness-contrast') },
           { id: 'adj-hs', label: 'Hue / Saturation...', icon: Sliders, disabled: !hasImage, action: () => onOpenAdjustment?.('hue-saturation') },
-          { id: 'dup-doc', label: 'Duplicate Document', icon: Files, disabled: !hasImage, action: onDuplicateDocument },
+          { id: 'img-size', label: 'Image Size...', icon: Scaling, disabled: !hasImage, action: () => onToolSelect?.('resize') },
+          { id: 'dup-doc', label: 'Duplicate', icon: Files, disabled: !hasImage, action: onDuplicateDocument },
           { id: 'img-info', label: 'Image Info...', icon: Info, disabled: !hasImage, action: onShowImageInfo },
+          { divider: true },
+          { id: 'canvas-size', label: 'Canvas Size...', icon: Crop, disabled: !hasImage, action: () => onToolSelect?.('canvas') },
+          { id: 'canvas-bg', label: 'Canvas Background...', icon: Palette, disabled: !hasImage, action: onCanvasBackground },
+          { id: 'trim-trans', label: 'Trim...', disabled: !hasImage, action: onTrimTransparent },
+          { id: 'fit-content', label: 'Reveal All / Fit Content', disabled: !hasImage, action: onFitCanvasToContent },
+          { divider: true },
+          { id: 'free-transform', label: 'Free Transform', icon: Scaling, disabled: !hasImage || !selectedLayerId, action: onFreeTransform },
         ];
       case 'layer':
         return [
@@ -258,13 +271,6 @@ export function MobileHamburgerMenu({
           { id: 'down', label: 'Send Backward', disabled: !hasImage || !selectedLayerId, action: onMoveDown },
           { id: 'back', label: 'Send to Back', disabled: !hasImage || !selectedLayerId, action: onSendToBack },
         ];
-      case 'type':
-        return [
-          { id: 'type-h', label: 'Horizontal Type Tool', icon: Type, disabled: !hasImage, action: () => onToolSelect?.('text') },
-          { id: 'type-v', label: 'Vertical Type Tool', icon: Type, disabled: !hasImage, action: () => onToolSelect?.('vertical-text') },
-          { id: 'type-path', label: 'Type on a Path Tool', icon: Type, disabled: !hasImage, action: () => onToolSelect?.('text-on-path') },
-          { id: 'type-shape', label: 'Text Inside Shape Tool', icon: Type, disabled: !hasImage, action: () => onToolSelect?.('text-in-shape') },
-        ];
       case 'filters':
         return FILTER_ITEMS.map((f) => ({
           id: f.id,
@@ -273,8 +279,20 @@ export function MobileHamburgerMenu({
           disabled: !hasImage,
           action: () => onOpenFilter?.(f),
         }));
-      case 'help':
+      case 'window':
         return [
+          { id: 'win-props', label: 'Properties', icon: Sliders, action: () => onSelectSidePanelTab?.('properties') },
+          { id: 'win-layers', label: 'Layers', icon: Layers, action: () => onSelectSidePanelTab?.('layers') },
+          { id: 'win-history', label: 'History', icon: RotateCcw, action: () => onSelectSidePanelTab?.('history') },
+          { id: 'win-assets', label: 'Assets Library', icon: Files, action: () => onToggleAssets?.() },
+        ];
+      case 'more':
+        return [
+          { id: 'type-h', label: 'Horizontal Type Tool', icon: Type, disabled: !hasImage, action: () => onToolSelect?.('text') },
+          { id: 'type-v', label: 'Vertical Type Tool', icon: Type, disabled: !hasImage, action: () => onToolSelect?.('vertical-text') },
+          { id: 'type-path', label: 'Type on a Path Tool', icon: Type, disabled: !hasImage, action: () => onToolSelect?.('text-on-path') },
+          { id: 'type-shape', label: 'Text Inside Shape Tool', icon: Type, disabled: !hasImage, action: () => onToolSelect?.('text-in-shape') },
+          { divider: true },
           { id: 'shortcuts', label: 'Keyboard Shortcuts...', icon: HelpCircle, action: onOpenShortcutsModal },
         ];
       default:
@@ -282,14 +300,19 @@ export function MobileHamburgerMenu({
     }
   };
 
-  const activeMenuMeta = ROOT_MENUS.find((m) => m.id === activeSubmenu);
-  const submenuItems = activeSubmenu ? getSubmenuItems(activeSubmenu) : [];
+  const activeMenuMeta = ROOT_MENUS.find((m) => m.id === (activeSubmenu || renderedSubmenu));
+  const submenuKey = activeSubmenu || renderedSubmenu;
+  const submenuItems = submenuKey ? getSubmenuItems(submenuKey) : [];
 
-  return (
+  const drawerContent = (
     <div
       className={styles.drawerBackdrop}
       data-testid="mobile-editor-menu-backdrop"
       onClick={onClose}
+      onTouchStart={(e) => e.stopPropagation()}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Editor Navigation Menu"
     >
       <div
         className={styles.drawerSheet}
@@ -304,13 +327,17 @@ export function MobileHamburgerMenu({
               onClick={() => setActiveSubmenu(null)}
               data-testid="mobile-menu-back-btn"
             >
-              <ChevronLeft size={16} />
+              <ChevronLeft size={18} />
               <span>Back</span>
             </button>
           ) : (
             <span className={styles.drawerTitle}>Editor Menu</span>
           )}
-          {activeMenuMeta && <span className={styles.drawerTitle}>{activeMenuMeta.label}</span>}
+          {activeSubmenu && activeMenuMeta && (
+            <span className={styles.drawerTitle} data-testid="mobile-submenu-title">
+              {activeMenuMeta.label}
+            </span>
+          )}
           <button
             type="button"
             className={styles.closeBtn}
@@ -322,56 +349,78 @@ export function MobileHamburgerMenu({
           </button>
         </div>
 
-        <div className={styles.drawerBody}>
-          {!activeSubmenu ? (
-            <div className={styles.menuList}>
-              {ROOT_MENUS.map((m) => {
-                const Icon = m.icon;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className={styles.rootMenuItem}
-                    data-testid={`mobile-menu-cat-${m.id}`}
-                    onClick={() => setActiveSubmenu(m.id)}
-                  >
-                    <span className={styles.itemLeft}>
-                      <Icon size={16} />
-                      <span>{m.label}</span>
-                    </span>
-                    <ChevronRight size={16} className={styles.chevronRight} />
-                  </button>
-                );
-              })}
+        <div className={styles.drawerViewport}>
+          <div
+            className={`${styles.panelsTrack} ${activeSubmenu ? styles.panelsTrackSubmenu : ''}`}
+            data-testid="mobile-menu-panels-track"
+          >
+            <div
+              className={styles.menuPanel}
+              aria-hidden={Boolean(activeSubmenu)}
+              data-testid="mobile-menu-root-panel"
+            >
+              <div className={styles.menuList}>
+                {ROOT_MENUS.map((m) => {
+                  const Icon = m.icon;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={styles.rootMenuItem}
+                      data-testid={`mobile-menu-cat-${m.id}`}
+                      tabIndex={activeSubmenu ? -1 : 0}
+                      onClick={() => openSubmenu(m.id)}
+                    >
+                      <span className={styles.itemLeft}>
+                        <Icon size={17} />
+                        <span>{m.label}</span>
+                      </span>
+                      <ChevronRight size={18} className={styles.chevronRight} />
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          ) : (
-            <div className={styles.menuList}>
-              {submenuItems.map((item, idx) =>
-                item.divider ? (
-                  <div key={`div-${idx}`} className={styles.divider} />
-                ) : (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={styles.subMenuItem}
-                    disabled={item.disabled}
-                    data-testid={`mobile-submenu-${activeSubmenu}-${item.id}`}
-                    onClick={() => runCmd(item.action)}
-                  >
-                    <span className={styles.itemLeft}>
-                      {item.icon && <item.icon size={15} />}
-                      <span>{item.label}</span>
-                    </span>
-                    {item.checked && <Check size={15} />}
-                  </button>
-                )
-              )}
+
+            <div
+              ref={submenuPanelRef}
+              className={styles.menuPanel}
+              aria-hidden={!activeSubmenu}
+              data-testid="mobile-menu-submenu-panel"
+            >
+              <div className={styles.menuList}>
+                {submenuItems.map((item, idx) =>
+                  item.divider ? (
+                    <div key={`div-${idx}`} className={styles.divider} />
+                  ) : (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={styles.subMenuItem}
+                      disabled={item.disabled}
+                      tabIndex={activeSubmenu ? 0 : -1}
+                      data-testid={`mobile-submenu-${submenuKey}-${item.id}`}
+                      onClick={() => runCmd(item.action)}
+                    >
+                      <span className={styles.itemLeft}>
+                        {item.icon && <item.icon size={16} />}
+                        <span>{item.label}</span>
+                      </span>
+                      {item.checked && <Check size={16} />}
+                    </button>
+                  )
+                )}
+              </div>
             </div>
-          )}
+          </div>
         </div>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(drawerContent, document.body)
+    : drawerContent;
 }
 
 export function MobileWorkspaceMenu({
@@ -412,7 +461,7 @@ export function MobileWorkspaceMenu({
     onClose?.();
   };
 
-  return (
+  const workspaceContent = (
     <div
       className={styles.popoverBackdrop}
       onClick={onClose}
@@ -552,5 +601,9 @@ export function MobileWorkspaceMenu({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(workspaceContent, document.body)
+    : workspaceContent;
 }
 

@@ -1,24 +1,21 @@
-/* Filter Modal Dialog */
+/* Movable Floating Filter & Adjustment Panel — Non-blocking, No Dark Backdrop */
 
-.filterBackdrop {
+.floatingLayer {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.4);
-  backdrop-filter: blur(2px);
-  z-index: 3000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
+  pointer-events: none;
+  z-index: 3200;
 }
 
 .filterDialog {
-  background: var(--ed-bg-surface, #ffffff);
-  border: 1px solid var(--ed-border, #e2e8f0);
+  position: fixed;
+  pointer-events: auto;
+  background: var(--ed-bg-surface, #323234);
+  border: 1px solid var(--ed-border-strong, #4b4b50);
   border-radius: 12px;
-  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.2);
-  width: 440px;
-  max-width: 90vw;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.52);
+  width: 356px;
+  max-width: calc(100vw - 16px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -29,22 +26,25 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.85rem 1.25rem;
-  background: var(--ed-bg-surface-alt, #f8fafc);
-  border-bottom: 1px solid var(--ed-border, #e2e8f0);
+  padding: 0.75rem 1rem;
+  background: var(--ed-bg-surface-alt, #38383b);
+  border-bottom: 1px solid var(--ed-border, #2a2a2d);
+  cursor: move;
+  user-select: none;
+  touch-action: none;
 }
 
 .filterTitle {
-  font-size: 0.9375rem;
+  font-size: 0.9rem;
   font-weight: 600;
-  color: var(--ed-text-primary, #0f172a);
+  color: var(--ed-text-primary, #f4f4f5);
   margin: 0;
 }
 
 .closeBtn {
   background: transparent;
   border: none;
-  color: var(--ed-text-secondary, #64748b);
+  color: var(--ed-text-secondary, #a1a1aa);
   cursor: pointer;
   padding: 0.25rem;
   border-radius: 6px;
@@ -54,21 +54,21 @@
 }
 
 .closeBtn:hover {
-  background: var(--ed-bg-main, #e2e8f0);
-  color: var(--ed-text-primary, #0f172a);
+  background: var(--ed-bg-hover, #4b4b50);
+  color: var(--ed-text-primary, #ffffff);
 }
 
 .filterBody {
-  padding: 1.5rem 1.25rem;
+  padding: 1.15rem 1rem;
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1rem;
 }
 
 .paramRow {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.45rem;
 }
 
 .paramHeader {
@@ -80,70 +80,96 @@
 .paramLabel {
   font-size: 0.8125rem;
   font-weight: 500;
-  color: var(--ed-text-primary, #334155);
+  color: var(--ed-text-primary, #e4e4e7);
 }
 
 .paramValue {
   font-size: 0.8125rem;
   font-family: 'IBM Plex Mono', monospace;
   font-weight: 600;
-  color: var(--ed-accent, #ffffff);
+  color: var(--ed-text-primary, #f4f4f5);
 }
 
 .paramSlider {
   width: 100%;
-  accent-color: var(--ed-accent, #ffffff);
+  accent-color: var(--ed-accent, #7c3aed);
   cursor: pointer;
 }
 
 .previewCheckboxRow {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.5rem;
   font-size: 0.8125rem;
-  color: var(--ed-text-secondary, #475569);
+  color: var(--ed-text-secondary, #d4d4d8);
   cursor: pointer;
   user-select: none;
 }
 
 .previewCheckbox {
   cursor: pointer;
-  accent-color: var(--ed-accent, #ffffff);
+  accent-color: var(--ed-accent, #7c3aed);
 }
 
 .filterFooter {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.85rem 1.25rem;
-  background: var(--ed-bg-surface-alt, #f8fafc);
-  border-top: 1px solid var(--ed-border, #e2e8f0);
+  padding: 0.7rem 1rem;
+  background: var(--ed-bg-surface-alt, #38383b);
+  border-top: 1px solid var(--ed-border, #2a2a2d);
+}
+
+.footerActions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.btnReset {
+  height: 32px;
+  padding: 0 0.7rem;
+  border-radius: 6px;
+  border: 1px solid var(--ed-border-strong, #4b4b50);
+  background: transparent;
+  color: var(--ed-text-secondary, #d4d4d8);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.btnReset:hover {
+  background: var(--ed-bg-hover, #4b4b50);
+  color: var(--ed-text-primary, #ffffff);
 }
 
 .btnCancel {
-  height: 34px;
-  padding: 0 1rem;
-  border-radius: 7px;
-  border: 1px solid var(--ed-border-strong, #cbd5e1);
-  background: var(--ed-bg-surface, #ffffff);
-  color: var(--ed-text-secondary, #475569);
+  height: 32px;
+  padding: 0 0.9rem;
+  border-radius: 6px;
+  border: 1px solid var(--ed-border-strong, #4b4b50);
+  background: var(--ed-bg-surface, #323234);
+  color: var(--ed-text-secondary, #d4d4d8);
   font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
 }
 
 .btnCancel:hover {
-  background: var(--ed-bg-hover, #f1f5f9);
-  color: var(--ed-text-primary, #0f172a);
+  background: var(--ed-bg-hover, #4b4b50);
+  color: var(--ed-text-primary, #ffffff);
 }
 
 .btnApply {
-  height: 34px;
-  padding: 0 1.25rem;
-  border-radius: 7px;
+  height: 32px;
+  padding: 0 1.15rem;
+  border-radius: 6px;
   border: 1px solid transparent;
-  background: var(--ed-accent, #ffffff);
+  background: var(--ed-accent, #7c3aed);
   color: #ffffff;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -151,5 +177,5 @@
 }
 
 .btnApply:hover {
-  background: var(--ed-accent-hover, #e0e0e0);
+  background: var(--ed-accent-hover, #6d28d9);
 }

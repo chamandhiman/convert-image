@@ -197,6 +197,18 @@ export const CurvaturePenIcon = ({ size = 18, className, ...props }) => (
   </svg>
 );
 
+export const PerspectiveCropIcon = ({ size = 18, className, ...props }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
+    <polygon points="5,5 19,3.5 20.5,19 3.5,20.5" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+    <line x1="12" y1="4.2" x2="12" y2="19.8" stroke="currentColor" strokeWidth="1.2" opacity="0.75" />
+    <line x1="4.3" y1="12.5" x2="19.7" y2="11.5" stroke="currentColor" strokeWidth="1.2" opacity="0.75" />
+    <circle cx="5" cy="5" r="1.4" fill="currentColor" />
+    <circle cx="19" cy="3.5" r="1.4" fill="currentColor" />
+    <circle cx="20.5" cy="19" r="1.4" fill="currentColor" />
+    <circle cx="3.5" cy="20.5" r="1.4" fill="currentColor" />
+  </svg>
+);
+
 export const AddAnchorIcon = ({ size = 18, className, ...props }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className} {...props}>
     <PenNibBody shiftX={1.5} shiftY={1.5} />
@@ -407,7 +419,7 @@ export function LeftToolPanel({
           defaultTool: 'crop',
           tools: [
             { id: 'crop', label: 'Crop Tool', shortcut: 'C', icon: Crop },
-            { id: 'perspective-crop', label: 'Perspective Crop', shortcut: 'C', icon: Crop },
+            { id: 'perspective-crop', label: 'Perspective Crop', shortcut: 'C', icon: PerspectiveCropIcon },
             { id: 'resize', label: 'Image Size...', shortcut: 'Ctrl+Alt+I', icon: Scaling },
             { id: 'canvas', label: 'Canvas Size...', shortcut: 'Ctrl+Alt+C', icon: Layout },
             { id: 'rotate', label: 'Rotate & Flip...', shortcut: '', icon: RotateCw },

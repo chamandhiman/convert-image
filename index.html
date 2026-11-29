@@ -3,6 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      try {
+        var v = localStorage.getItem('image_convert_editor_theme_v');
+        var t = localStorage.getItem('image_convert_editor_theme');
+        document.documentElement.setAttribute('data-editor-theme', (v === '2' && t === 'light') ? 'light' : 'dark');
+      } catch (e) {
+        document.documentElement.setAttribute('data-editor-theme', 'dark');
+      }
+    </script>
 
     <!-- Google tag (gtag.js) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-4C1PP726EZ"></script>

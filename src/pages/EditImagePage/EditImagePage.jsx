@@ -41,6 +41,7 @@ import {
   isSupportedImageFile,
 } from './utils/psdImporter';
 import { calculateTextDimensions, computeTextWrapLines } from './utils/textLayout';
+import { warpPerspectiveCanvas, getPerspectiveOutputSize } from './utils/perspectiveTransform';
 import {
   computeVerticalTextLayout,
   computePathTextLayout,
@@ -152,12 +153,13 @@ const SHAPE_TYPES = [
 ];
 
 export const CROP_PRESETS = [
-  { id: 'free', label: 'Freeform', ratio: null },
-  { id: '1:1', label: '1:1 Square', ratio: 1 },
-  { id: '16:9', label: '16:9 Landscape', ratio: 16 / 9 },
-  { id: '4:3', label: '4:3 Standard', ratio: 4 / 3 },
-  { id: '9:16', label: '9:16 Story', ratio: 9 / 16 },
-  { id: '3:2', label: '3:2 Photo', ratio: 3 / 2 },
+  { id: 'free', label: 'Free', ratio: null },
+  { id: 'original', label: 'Original Ratio', ratio: 'original' },
+  { id: '1:1', label: '1:1', ratio: 1 },
+  { id: '16:9', label: '16:9', ratio: 16 / 9 },
+  { id: '4:3', label: '4:3', ratio: 4 / 3 },
+  { id: '9:16', label: '9:16', ratio: 9 / 16 },
+  { id: '3:2', label: '3:2', ratio: 3 / 2 },
   { id: 'custom', label: 'Custom', ratio: 'custom' },
 ];
 
@@ -230,6 +232,12 @@ export function isHiddenByAncestor(layer, allLayers) {
     cur = parent;
   }
   return false;
+}
+
+export function isLayerEffectivelyHidden(layer, allLayers) {
+  if (!layer) return true;
+  if (layer.hidden) return true;
+  return isHiddenByAncestor(layer, allLayers);
 }
 
 export function isLockedByAncestor(layer, allLayers) {
@@ -503,7 +511,7 @@ function findHitLayersAtPoint(clickX, clickY, layers, selectedLayerId, selectedL
   const hits = [];
   const reversed = [...layers].reverse();
   for (const l of reversed) {
-    if (l.hidden || l.locked) continue;
+    if (isLayerEffectivelyHidden(l, layers) || l.locked) continue;
     if (l.id === 'background') continue;
 
     if (l.clippingMask) {
@@ -733,7 +741,23 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         width: boxW,
         height: boxH,
       });
+      setCropAngle(0);
+      setCropStraightenActive(false);
+      setStraightenLine(null);
       setCropPreset('free');
+    } else if (toolId === 'perspective-crop') {
+      setActiveTab('perspective-crop');
+      setSidePanelTab('properties');
+      const boxW = activeCanvas?.width || currentWidth || 800;
+      const boxH = activeCanvas?.height || currentHeight || 600;
+      const padX = Math.round(boxW * 0.08);
+      const padY = Math.round(boxH * 0.08);
+      setPerspectivePoints([
+        { x: padX, y: padY },
+        { x: boxW - padX, y: padY },
+        { x: boxW - padX, y: boxH - padY },
+        { x: padX, y: boxH - padY },
+      ]);
     } else if (['rotate', 'text'].includes(toolId)) {
       setActiveTab(toolId);
       setSidePanelTab('properties');
@@ -867,6 +891,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
 
   // Filter dialog state
   const [activeFilterDialog, setActiveFilterDialog] = useState(null);
+  const filterOriginalBackupRef = useRef(null);
+  const filterPreviewSeqRef = useRef(0);
 
   // Blending Options modal state
   const [activeBlendingLayer, setActiveBlendingLayer] = useState(null);
@@ -970,7 +996,17 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   const [customRatioW, setCustomRatioW] = useState(1);
   const [customRatioH, setCustomRatioH] = useState(1);
   const [cropBox, setCropBox] = useState({ x: 0, y: 0, width: 0, height: 0 });
+  const [cropAngle, setCropAngle] = useState(0);
+  const [cropOverlayMode, setCropOverlayMode] = useState('thirds');
+  const [cropDeletePixels, setCropDeletePixels] = useState(true);
+  const [cropResolution, setCropResolution] = useState(72);
+  const [cropStraightenActive, setCropStraightenActive] = useState(false);
+  const [straightenLine, setStraightenLine] = useState(null);
   const cropDragRef = useRef(null);
+
+  const [perspectivePoints, setPerspectivePoints] = useState(null);
+  const [perspectiveShowGrid, setPerspectiveShowGrid] = useState(true);
+  const perspectiveDragRef = useRef(null);
 
   // ---------------------------------------------------------------------------
   // TAB 3: ROTATE CONTROLS STATE
@@ -2664,6 +2700,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
 
   const handleDeleteLayer = useCallback(
     (id) => {
+      const target = layersRef.current.find((l) => l.id === id);
+      if (!target || target.locked) return;
       const nextLayers = layersRef.current.filter((l) => l.id !== id);
       setLayers(nextLayers);
       layersRef.current = nextLayers;
@@ -2676,13 +2714,17 @@ export function EditImagePage({ embedded, embeddedOnly }) {
 
   const handleDeleteSelectedLayers = useCallback(() => {
     const ids = selectedLayerIds.length > 0 ? selectedLayerIds : selectedLayerId ? [selectedLayerId] : [];
-    if (ids.length === 0) return;
-    const nextLayers = layersRef.current.filter((l) => !ids.includes(l.id));
+    const deletableIds = ids.filter((id) => {
+      const l = layersRef.current.find((x) => x.id === id);
+      return l && !l.locked;
+    });
+    if (deletableIds.length === 0) return;
+    const nextLayers = layersRef.current.filter((l) => !deletableIds.includes(l.id));
     setLayers(nextLayers);
     layersRef.current = nextLayers;
-    setSelectedLayerIds([]);
-    setSelectedLayerId(null);
-    pushHistory(null, nextLayers, `Delete ${ids.length} Layers`);
+    setSelectedLayerIds((cur) => cur.filter((id) => !deletableIds.includes(id)));
+    setSelectedLayerId((cur) => (deletableIds.includes(cur) ? null : cur));
+    pushHistory(null, nextLayers, `Delete ${deletableIds.length} Layers`);
   }, [selectedLayerIds, selectedLayerId, pushHistory]);
 
   const handleDuplicateLayer = useCallback(
@@ -3427,44 +3469,89 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       setError('Filters can only be applied to image or raster layers.');
       return;
     }
+    // Restore any prior unapplied preview before opening a new filter
+    if (filterOriginalBackupRef.current) {
+      const prev = filterOriginalBackupRef.current;
+      const restored = layersRef.current.map((l) =>
+        l.id === prev.layerId ? { ...l, dataUrl: prev.dataUrl, type: prev.type } : l
+      );
+      if (prev.layerId === 'background') setCurrentDataUrl(prev.dataUrl);
+      setLayers(restored);
+      layersRef.current = restored;
+    }
+    filterOriginalBackupRef.current = { layerId: layer.id, dataUrl, type: layer.type };
+    filterPreviewSeqRef.current += 1;
     setActiveFilterDialog(filterItem);
   }, [selectedLayerId, currentDataUrl]);
 
   const handleCloseFilter = useCallback(() => {
+    filterPreviewSeqRef.current += 1;
+    const backup = filterOriginalBackupRef.current;
+    if (backup) {
+      const restored = layersRef.current.map((l) =>
+        l.id === backup.layerId ? { ...l, dataUrl: backup.dataUrl, type: backup.type } : l
+      );
+      if (backup.layerId === 'background') {
+        setCurrentDataUrl(backup.dataUrl);
+      }
+      setLayers(restored);
+      layersRef.current = restored;
+      filterOriginalBackupRef.current = null;
+    }
     setActiveFilterDialog(null);
   }, []);
 
   const handleApplyFilter = useCallback(async (filterItem, paramVal) => {
-    if (!selectedLayerId || !activeFilterDialog) return;
-    const layer = layersRef.current.find((l) => l.id === selectedLayerId);
-    const originalUrl = layer?.dataUrl || (layer?.id === 'background' ? currentDataUrl : null);
+    if (!activeFilterDialog) return;
+    const backup = filterOriginalBackupRef.current;
+    const targetId = backup?.layerId || selectedLayerId;
+    if (!targetId) return;
+    const layer = layersRef.current.find((l) => l.id === targetId);
+    const originalUrl = backup?.dataUrl || layer?.dataUrl || (layer?.id === 'background' ? currentDataUrl : null);
     if (!originalUrl) return;
 
+    filterPreviewSeqRef.current += 1;
     const filteredUrl = await applyFilter(originalUrl, filterItem.type, paramVal);
     const nextLayers = layersRef.current.map((l) =>
-      l.id === selectedLayerId ? { ...l, type: 'image', dataUrl: filteredUrl } : l
+      l.id === targetId ? { ...l, type: 'image', dataUrl: filteredUrl } : l
     );
-    if (selectedLayerId === 'background') {
+    if (targetId === 'background') {
       setCurrentDataUrl(filteredUrl);
     }
     setLayers(nextLayers);
     layersRef.current = nextLayers;
+    filterOriginalBackupRef.current = null;
     setActiveFilterDialog(null);
     pushHistory(null, nextLayers, `Filter: ${filterItem.label}`);
   }, [selectedLayerId, activeFilterDialog, currentDataUrl, pushHistory]);
 
   const handleLivePreviewFilter = useCallback(async (filterItem, paramVal) => {
-    if (!selectedLayerId) return;
-    const layer = layersRef.current.find((l) => l.id === selectedLayerId);
-    const originalUrl = layer?.dataUrl || (layer?.id === 'background' ? currentDataUrl : null);
+    const backup = filterOriginalBackupRef.current;
+    const targetId = backup?.layerId || selectedLayerId;
+    if (!targetId) return;
+    const layer = layersRef.current.find((l) => l.id === targetId);
+    const originalUrl = backup?.dataUrl || layer?.dataUrl || (layer?.id === 'background' ? currentDataUrl : null);
     if (!originalUrl) return;
 
-    if (paramVal === null) return;
+    const seq = ++filterPreviewSeqRef.current;
+    if (paramVal === null) {
+      const restored = layersRef.current.map((l) =>
+        l.id === targetId ? { ...l, dataUrl: originalUrl } : l
+      );
+      if (targetId === 'background') {
+        setCurrentDataUrl(originalUrl);
+      }
+      setLayers(restored);
+      layersRef.current = restored;
+      return;
+    }
+
     const filteredUrl = await applyFilter(originalUrl, filterItem.type, paramVal);
+    if (seq !== filterPreviewSeqRef.current) return;
     const nextLayers = layersRef.current.map((l) =>
-      l.id === selectedLayerId ? { ...l, dataUrl: filteredUrl } : l
+      l.id === targetId ? { ...l, dataUrl: filteredUrl } : l
     );
-    if (selectedLayerId === 'background') {
+    if (targetId === 'background') {
       setCurrentDataUrl(filteredUrl);
     }
     setLayers(nextLayers);
@@ -4545,7 +4632,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         origHeight: h,
         opacity: 100,
         rotation: 0,
-        locked: false,
+        locked: true,
         hidden: false,
         isBackground: true,
       };
@@ -4694,6 +4781,12 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   const [isDraggingAssetOverCanvas, setIsDraggingAssetOverCanvas] = useState(false);
   const [editorTheme, setEditorTheme] = useState(() => {
     try {
+      const version = localStorage.getItem('image_convert_editor_theme_v');
+      if (version !== '2') {
+        localStorage.setItem('image_convert_editor_theme', 'dark');
+        localStorage.setItem('image_convert_editor_theme_v', '2');
+        return 'dark';
+      }
       const saved = localStorage.getItem('image_convert_editor_theme');
       return saved === 'light' ? 'light' : 'dark';
     } catch {
@@ -4705,6 +4798,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     document.documentElement.setAttribute('data-editor-theme', editorTheme);
     try {
       localStorage.setItem('image_convert_editor_theme', editorTheme);
+      localStorage.setItem('image_convert_editor_theme_v', '2');
     } catch {
       // ignore storage quota errors
     }
@@ -5222,6 +5316,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   // ---------------------------------------------------------------------------
   const handleApplyCropRef = useRef(null);
   const handleCancelCropRef = useRef(null);
+  const handleApplyPerspectiveCropRef = useRef(null);
+  const handleCancelPerspectiveCropRef = useRef(null);
   const handleApplyResizeRef = useRef(null);
   const handleApplyRotateRef = useRef(null);
   const handleApplyCanvasRef = useRef(null);
@@ -5362,6 +5458,12 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         }
 
         // 5. Tool-specific Apply actions:
+        if (activeTool === 'perspective-crop' || activeTab === 'perspective-crop') {
+          e.preventDefault();
+          activeEl?.blur?.();
+          handleApplyPerspectiveCropRef.current?.();
+          return;
+        }
         if (activeTool === 'crop' || activeTab === 'crop') {
           e.preventDefault();
           activeEl?.blur?.();
@@ -5440,6 +5542,11 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         if (editingTextLayerId) {
           e.preventDefault();
           cancelEditingText(editingTextLayerId);
+          return;
+        }
+        if (activeTool === 'perspective-crop' || activeTab === 'perspective-crop') {
+          e.preventDefault();
+          handleCancelPerspectiveCropRef.current?.();
           return;
         }
         if (activeTool === 'crop' || activeTab === 'crop') {
@@ -5821,7 +5928,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         // If active selection exists on a raster layer: delete pixels!
         if (activeSelection && selectedLayerId) {
           const l = layersRef.current.find((x) => x.id === selectedLayerId);
-          if (l && (l.type === 'image' || l.type === 'blank' || l.id === 'background')) {
+          if (l && !l.locked && (l.type === 'image' || l.type === 'blank' || l.id === 'background')) {
             handleDeleteSelectedPixels();
             return;
           }
@@ -6367,13 +6474,14 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     const cropY = Math.max(0, Math.round(cropBox.y));
     const cropW = Math.max(1, Math.min(currentWidth - cropX, Math.round(cropBox.width)));
     const cropH = Math.max(1, Math.min(currentHeight - cropY, Math.round(cropBox.height)));
+    const angleDeg = Number(cropAngle) || 0;
 
     if (cropW <= 0 || cropH <= 0) {
       setError('Please select a valid crop region.');
       return;
     }
 
-    if (cropX === 0 && cropY === 0 && cropW === currentWidth && cropH === currentHeight) {
+    if (cropX === 0 && cropY === 0 && cropW === currentWidth && cropH === currentHeight && Math.abs(angleDeg) < 0.05) {
       setActiveTool('move');
       setActiveTab('move');
       return;
@@ -6392,7 +6500,19 @@ export function EditImagePage({ embedded, embeddedOnly }) {
           const ctx = cropCanvas.getContext('2d');
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(sourceImgOrCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+          if (Math.abs(angleDeg) >= 0.05) {
+            const rad = (-angleDeg * Math.PI) / 180;
+            const cx = cropX + cropW / 2;
+            const cy = cropY + cropH / 2;
+            ctx.save();
+            ctx.translate(cropW / 2, cropH / 2);
+            ctx.rotate(rad);
+            ctx.drawImage(sourceImgOrCanvas, -cx, -cy);
+            ctx.restore();
+          } else {
+            ctx.drawImage(sourceImgOrCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+          }
 
           const croppedDataUrl = cropCanvas.toDataURL('image/png');
 
@@ -6414,6 +6534,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
               ...l,
               x: (l.x || 0) - cropX,
               y: (l.y || 0) - cropY,
+              rotation: Math.abs(angleDeg) >= 0.05 ? ((l.rotation || 0) - angleDeg) : l.rotation,
             };
           });
 
@@ -6471,6 +6592,9 @@ export function EditImagePage({ embedded, embeddedOnly }) {
           setActiveTool('move');
           setActiveTab('move');
           setCropBox({ x: 0, y: 0, width: cropW, height: cropH });
+          setCropAngle(0);
+          setCropStraightenActive(false);
+          setStraightenLine(null);
           setCropPreset('free');
           setIsProcessing(false);
 
@@ -6511,7 +6635,34 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     } else {
       setCropBox({ x: 0, y: 0, width: 0, height: 0 });
     }
+    setCropAngle(0);
+    setCropStraightenActive(false);
+    setStraightenLine(null);
     setCropPreset('free');
+  };
+
+  const handleClearCrop = () => {
+    if (!currentWidth || !currentHeight) return;
+    setCropPreset('free');
+    setCropAngle(0);
+    setCropStraightenActive(false);
+    setStraightenLine(null);
+    setCropBox({ x: 0, y: 0, width: currentWidth, height: currentHeight });
+  };
+
+  const handleSwapCropOrientation = () => {
+    if (!currentWidth || !currentHeight) return;
+    if (cropPreset === 'custom') {
+      setCustomRatioW(customRatioH);
+      setCustomRatioH(customRatioW);
+    }
+    const targetW = Math.min(currentWidth, Math.max(20, Math.round(cropBox.height)));
+    const targetH = Math.min(currentHeight, Math.max(20, Math.round(cropBox.width)));
+    const cx = cropBox.x + cropBox.width / 2;
+    const cy = cropBox.y + cropBox.height / 2;
+    const newX = Math.max(0, Math.min(currentWidth - targetW, Math.round(cx - targetW / 2)));
+    const newY = Math.max(0, Math.min(currentHeight - targetH, Math.round(cy - targetH / 2)));
+    setCropBox({ x: newX, y: newY, width: targetW, height: targetH });
   };
 
   const handleSelectCropPreset = (presetId) => {
@@ -6520,7 +6671,9 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     if (presetId === 'free') return;
 
     let targetRatio = 1;
-    if (presetId === 'custom') {
+    if (presetId === 'original') {
+      targetRatio = currentWidth / Math.max(1, currentHeight);
+    } else if (presetId === 'custom') {
       const rw = Math.max(1, customRatioW);
       const rh = Math.max(1, customRatioH);
       targetRatio = rw / rh;
@@ -6549,6 +6702,107 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       width: Math.min(currentWidth, boxW),
       height: Math.min(currentHeight, boxH),
     });
+  };
+
+  const handleResetPerspectiveCrop = () => {
+    const boxW = activeCanvas?.width || currentWidth || 800;
+    const boxH = activeCanvas?.height || currentHeight || 600;
+    const padX = Math.round(boxW * 0.08);
+    const padY = Math.round(boxH * 0.08);
+    setPerspectivePoints([
+      { x: padX, y: padY },
+      { x: boxW - padX, y: padY },
+      { x: boxW - padX, y: boxH - padY },
+      { x: padX, y: boxH - padY },
+    ]);
+  };
+
+  const handleCancelPerspectiveCrop = () => {
+    setPerspectivePoints(null);
+    setActiveTool('move');
+    setActiveTab('move');
+  };
+
+  const handleApplyPerspectiveCrop = () => {
+    if (!activeCanvas || !perspectivePoints || perspectivePoints.length !== 4) return;
+    setIsProcessing(true);
+    setTimeout(() => {
+      try {
+        const bgLayer = layersRef.current.find((l) => l.id === 'background' || l.isBackground);
+        const sourceUrl = bgLayer?.dataUrl || currentDataUrl;
+
+        const finalizePerspective = (sourceImgOrCanvas) => {
+          const { canvas: warpedCanvas, width: outW, height: outH } = warpPerspectiveCanvas(
+            sourceImgOrCanvas,
+            perspectivePoints
+          );
+          const warpedUrl = warpedCanvas.toDataURL('image/png');
+          const nextLayers = layersRef.current.map((l) => {
+            if (l.id === 'background' || l.isBackground) {
+              return {
+                ...l,
+                x: 0,
+                y: 0,
+                width: outW,
+                height: outH,
+                origWidth: outW,
+                origHeight: outH,
+                dataUrl: warpedUrl,
+              };
+            }
+            return l;
+          });
+
+          if (activeDocumentId) {
+            const existing = documentStoreRef.current.get(activeDocumentId);
+            if (existing) {
+              existing.width = outW;
+              existing.height = outH;
+              existing.origWidth = outW;
+              existing.origHeight = outH;
+              existing.isDirty = true;
+              documentStoreRef.current.set(activeDocumentId, existing);
+            }
+            setDocuments((prev) =>
+              prev.map((d) =>
+                d.id === activeDocumentId
+                  ? { ...d, width: outW, height: outH, origWidth: outW, origHeight: outH, isDirty: true }
+                  : d
+              )
+            );
+          }
+
+          setActiveSelection(null);
+          setLayers(nextLayers);
+          layersRef.current = nextLayers;
+          setCurrentDataUrl(warpedUrl);
+          setResizeWidth(outW);
+          setResizeHeight(outH);
+          setCanvasWidth(outW);
+          setCanvasHeight(outH);
+          pushHistory(warpedCanvas, nextLayers, `Perspective Crop (${outW}×${outH})`);
+          setZoom(calculateFitZoom(outW, outH));
+          setPan({ x: 0, y: 0 });
+          setPerspectivePoints(null);
+          setActiveTool('move');
+          setActiveTab('move');
+          setIsProcessing(false);
+        };
+
+        if (sourceUrl) {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => finalizePerspective(img);
+          img.onerror = () => finalizePerspective(activeCanvas);
+          img.src = sourceUrl;
+        } else {
+          finalizePerspective(activeCanvas);
+        }
+      } catch (err) {
+        setIsProcessing(false);
+        setError(err?.message || 'Failed to apply perspective crop.');
+      }
+    }, 20);
   };
 
   // ---------------------------------------------------------------------------
@@ -6848,7 +7102,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
 
     layersRef.current.forEach((l) => {
-      if (l.hidden) return;
+      if (isLayerEffectivelyHidden(l, layersRef.current)) return;
       const lx = l.x || 0;
       const ly = l.y || 0;
       const lw = l.width || 100;
@@ -7007,6 +7261,17 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     };
 
     const item = ADJ_MAP[adjType] || { category: 'ADJUSTMENTS', id: `adj-${adjType}`, label: adjType, paramName: 'Amount', min: 0, max: 100, defaultVal: 50, unit: '', type: adjType };
+    if (filterOriginalBackupRef.current) {
+      const prev = filterOriginalBackupRef.current;
+      const restored = layersRef.current.map((l) =>
+        l.id === prev.layerId ? { ...l, dataUrl: prev.dataUrl, type: prev.type } : l
+      );
+      if (prev.layerId === 'background') setCurrentDataUrl(prev.dataUrl);
+      setLayers(restored);
+      layersRef.current = restored;
+    }
+    filterOriginalBackupRef.current = { layerId: targetLayer.id, dataUrl: sourceDataUrl, type: targetLayer.type };
+    filterPreviewSeqRef.current += 1;
     setActiveFilterDialog(item);
   }, [selectedLayerId, currentDataUrl]);
 
@@ -7058,8 +7323,23 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
         ctx.drawImage(activeCanvas, -currentWidth / 2, -currentHeight / 2);
 
+        const rotatedDataUrl = rotCanvas.toDataURL('image/png');
+
         // Transform layers around image center
-        const transformedLayers = layers.map((l) => {
+        const transformedLayers = layersRef.current.map((l) => {
+          if (l.id === 'background' || l.isBackground) {
+            return {
+              ...l,
+              x: 0,
+              y: 0,
+              width: newW,
+              height: newH,
+              origWidth: newW,
+              origHeight: newH,
+              rotation: 0,
+              dataUrl: rotatedDataUrl,
+            };
+          }
           const cx = l.x + (l.width || 50) / 2 - currentWidth / 2;
           const cy = l.y + (l.height || 20) / 2 - currentHeight / 2;
           // Apply flip
@@ -7079,7 +7359,32 @@ export function EditImagePage({ embedded, embeddedOnly }) {
           };
         });
 
+        if (activeDocumentId) {
+          const existing = documentStoreRef.current.get(activeDocumentId);
+          if (existing) {
+            existing.width = newW;
+            existing.height = newH;
+            existing.origWidth = newW;
+            existing.origHeight = newH;
+            existing.isDirty = true;
+            documentStoreRef.current.set(activeDocumentId, existing);
+          }
+          setDocuments((prev) =>
+            prev.map((d) =>
+              d.id === activeDocumentId
+                ? { ...d, width: newW, height: newH, origWidth: newW, origHeight: newH, isDirty: true }
+                : d
+            )
+          );
+        }
+
         setLayers(transformedLayers);
+        layersRef.current = transformedLayers;
+        setCurrentDataUrl(rotatedDataUrl);
+        setResizeWidth(newW);
+        setResizeHeight(newH);
+        setCanvasWidth(newW);
+        setCanvasHeight(newH);
         pushHistory(
           rotCanvas,
           transformedLayers,
@@ -7159,13 +7464,49 @@ export function EditImagePage({ embedded, embeddedOnly }) {
 
         ctx.drawImage(activeCanvas, offsetX, offsetY);
 
-        // Adjust layers offset
-        const shiftedLayers = layers.map((l) => ({
-          ...l,
-          x: l.x + offsetX,
-          y: l.y + offsetY,
-        }));
+        const newCanvasDataUrl = newCanvas.toDataURL('image/png');
 
+        // Adjust layers offset and update Background layer to new canvas bounds
+        const shiftedLayers = layersRef.current.map((l) => {
+          if (l.id === 'background' || l.isBackground) {
+            return {
+              ...l,
+              x: 0,
+              y: 0,
+              width: newW,
+              height: newH,
+              origWidth: newW,
+              origHeight: newH,
+              dataUrl: newCanvasDataUrl,
+            };
+          }
+          return {
+            ...l,
+            x: (l.x || 0) + offsetX,
+            y: (l.y || 0) + offsetY,
+          };
+        });
+
+        if (activeDocumentId) {
+          const existing = documentStoreRef.current.get(activeDocumentId);
+          if (existing) {
+            existing.width = newW;
+            existing.height = newH;
+            existing.origWidth = newW;
+            existing.origHeight = newH;
+            existing.isDirty = true;
+            documentStoreRef.current.set(activeDocumentId, existing);
+          }
+          setDocuments((prev) =>
+            prev.map((d) =>
+              d.id === activeDocumentId
+                ? { ...d, width: newW, height: newH, origWidth: newW, origHeight: newH, isDirty: true }
+                : d
+            )
+          );
+        }
+
+        setCurrentDataUrl(newCanvasDataUrl);
         setCanvasWidth(newW);
         setCanvasHeight(newH);
         setResizeWidth(newW);
@@ -7175,6 +7516,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
         setCanvasCustomColor(customColor);
 
         setLayers(shiftedLayers);
+        layersRef.current = shiftedLayers;
         pushHistory(newCanvas, shiftedLayers, `Canvas (${newW}×${newH})`);
         setIsProcessing(false);
 
@@ -7194,6 +7536,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   // Synchronize refs for keyboard apply shortcuts
   handleApplyCropRef.current = handleApplyCrop;
   handleCancelCropRef.current = handleCancelCrop;
+  handleApplyPerspectiveCropRef.current = handleApplyPerspectiveCrop;
+  handleCancelPerspectiveCropRef.current = handleCancelPerspectiveCrop;
   handleApplyResizeRef.current = handleApplyResize;
   handleApplyRotateRef.current = handleApplyRotate;
   handleApplyCanvasRef.current = handleApplyCanvas;
@@ -11291,7 +11635,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
     let i = 0;
     while (i < layers.length) {
       const baseLayer = layers[i];
-      if (baseLayer.hidden) {
+      if (isLayerEffectivelyHidden(baseLayer, layers)) {
         i++;
         continue;
       }
@@ -11299,7 +11643,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       const clippedChain = [];
       let j = i + 1;
       while (j < layers.length && layers[j].clippingMask) {
-        if (!layers[j].hidden) clippedChain.push(layers[j]);
+        if (!isLayerEffectivelyHidden(layers[j], layers)) clippedChain.push(layers[j]);
         j++;
       }
 
@@ -11673,22 +12017,74 @@ export function EditImagePage({ embedded, embeddedOnly }) {
   // ---------------------------------------------------------------------------
   // CROP BOX DRAG HANDLERS
   // ---------------------------------------------------------------------------
+  const getClientCoords = (evt) => {
+    if (evt.touches && evt.touches.length > 0) {
+      return { clientX: evt.touches[0].clientX, clientY: evt.touches[0].clientY };
+    }
+    if (evt.changedTouches && evt.changedTouches.length > 0) {
+      return { clientX: evt.changedTouches[0].clientX, clientY: evt.changedTouches[0].clientY };
+    }
+    return { clientX: evt.clientX, clientY: evt.clientY };
+  };
+
   const handleCropMouseDown = (mode, e) => {
     if (isPanActive || activeTool === 'hand' || isSpacePressedRef.current || isSpaceHandActive || e.button === 1) {
       handleMouseDownViewport(e);
       return;
     }
     e.stopPropagation();
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
 
+    const { clientX: initX, clientY: initY } = getClientCoords(e);
     const stageRect = stageRef.current ? stageRef.current.getBoundingClientRect() : null;
     const effZoom = zoomRef.current || zoom || 1;
     const startCanvasX = stageRect
-      ? Math.max(0, Math.min(currentWidth, Math.round((e.clientX - stageRect.left) / effZoom)))
+      ? Math.max(0, Math.min(currentWidth, Math.round((initX - stageRect.left) / effZoom)))
       : 0;
     const startCanvasY = stageRect
-      ? Math.max(0, Math.min(currentHeight, Math.round((e.clientY - stageRect.top) / effZoom)))
+      ? Math.max(0, Math.min(currentHeight, Math.round((initY - stageRect.top) / effZoom)))
       : 0;
+
+    if (cropStraightenActive && mode === 'move') {
+      setStraightenLine({ x1: startCanvasX, y1: startCanvasY, x2: startCanvasX, y2: startCanvasY });
+      const handleStraightenMove = (moveEvt) => {
+        const { clientX: mx, clientY: my } = getClientCoords(moveEvt);
+        const curRect = stageRef.current ? stageRef.current.getBoundingClientRect() : null;
+        const curZoom = zoomRef.current || zoom || 1;
+        const cx = curRect ? Math.max(0, Math.min(currentWidth, Math.round((mx - curRect.left) / curZoom))) : startCanvasX;
+        const cy = curRect ? Math.max(0, Math.min(currentHeight, Math.round((my - curRect.top) / curZoom))) : startCanvasY;
+        setStraightenLine({ x1: startCanvasX, y1: startCanvasY, x2: cx, y2: cy });
+      };
+      const handleStraightenEnd = (endEvt) => {
+        const { clientX: ex, clientY: ey } = getClientCoords(endEvt);
+        const curRect = stageRef.current ? stageRef.current.getBoundingClientRect() : null;
+        const curZoom = zoomRef.current || zoom || 1;
+        const x2 = curRect ? Math.max(0, Math.min(currentWidth, Math.round((ex - curRect.left) / curZoom))) : startCanvasX;
+        const y2 = curRect ? Math.max(0, Math.min(currentHeight, Math.round((ey - curRect.top) / curZoom))) : startCanvasY;
+        const dx = x2 - startCanvasX;
+        const dy = y2 - startCanvasY;
+        if (Math.hypot(dx, dy) >= 8) {
+          let deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+          // Normalize to nearest horizontal or vertical axis (-45..45)
+          if (deg > 45 && deg <= 135) deg -= 90;
+          else if (deg < -45 && deg >= -135) deg += 90;
+          else if (deg > 135) deg -= 180;
+          else if (deg < -135) deg += 180;
+          setCropAngle(Number(deg.toFixed(1)));
+        }
+        setCropStraightenActive(false);
+        setStraightenLine(null);
+        window.removeEventListener('mousemove', handleStraightenMove);
+        window.removeEventListener('mouseup', handleStraightenEnd);
+        window.removeEventListener('touchmove', handleStraightenMove);
+        window.removeEventListener('touchend', handleStraightenEnd);
+      };
+      window.addEventListener('mousemove', handleStraightenMove);
+      window.addEventListener('mouseup', handleStraightenEnd);
+      window.addEventListener('touchmove', handleStraightenMove, { passive: false });
+      window.addEventListener('touchend', handleStraightenEnd);
+      return;
+    }
 
     const isFullCanvas =
       cropBox.width >= (currentWidth - 2) &&
@@ -11696,9 +12092,10 @@ export function EditImagePage({ embedded, embeddedOnly }) {
 
     cropDragRef.current = {
       mode,
-      startX: e.clientX,
-      startY: e.clientY,
+      startX: initX,
+      startY: initY,
       startBox: { ...cropBox },
+      startAngle: cropAngle,
       isFullCanvas,
       startCanvasX,
       startCanvasY,
@@ -11707,17 +12104,33 @@ export function EditImagePage({ embedded, embeddedOnly }) {
 
     const handleWindowMouseMove = (moveEvt) => {
       if (!cropDragRef.current || !currentWidth || !currentHeight) return;
+      if (moveEvt.cancelable) moveEvt.preventDefault();
+      const { clientX: moveX, clientY: moveY } = getClientCoords(moveEvt);
       const { mode: dragMode, startX, startY, startBox, isFullCanvas: isFull, startCanvasX: sX, startCanvasY: sY } = cropDragRef.current;
       const currentEffZoom = zoomRef.current || zoom || 1;
-      const dx = (moveEvt.clientX - startX) / currentEffZoom;
-      const dy = (moveEvt.clientY - startY) / currentEffZoom;
+      const dx = (moveX - startX) / currentEffZoom;
+      const dy = (moveY - startY) / currentEffZoom;
+
+      if (dragMode === 'rotate') {
+        const curRect = stageRef.current ? stageRef.current.getBoundingClientRect() : null;
+        if (curRect) {
+          const cx = curRect.left + (startBox.x + startBox.width / 2) * currentEffZoom;
+          const cy = curRect.top + (startBox.y + startBox.height / 2) * currentEffZoom;
+          const angleRad = Math.atan2(moveX - cx, -(moveY - cy));
+          const angleDeg = Math.max(-45, Math.min(45, Number(((angleRad * 180) / Math.PI).toFixed(1))));
+          setCropAngle(angleDeg);
+        }
+        return;
+      }
 
       if (!cropDragRef.current.hasDragged && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
         cropDragRef.current.hasDragged = true;
       }
 
       let targetRatio = null;
-      if (cropPreset === 'custom') {
+      if (cropPreset === 'original') {
+        targetRatio = currentWidth / Math.max(1, currentHeight);
+      } else if (cropPreset === 'custom') {
         targetRatio = Math.max(1, customRatioW) / Math.max(1, customRatioH);
       } else if (cropPreset !== 'free') {
         const preset = CROP_PRESETS.find((p) => p.id === cropPreset);
@@ -11730,10 +12143,10 @@ export function EditImagePage({ embedded, embeddedOnly }) {
 
         const currentStageRect = stageRef.current ? stageRef.current.getBoundingClientRect() : null;
         const curCanvasX = currentStageRect
-          ? Math.max(0, Math.min(currentWidth, Math.round((moveEvt.clientX - currentStageRect.left) / currentEffZoom)))
+          ? Math.max(0, Math.min(currentWidth, Math.round((moveX - currentStageRect.left) / currentEffZoom)))
           : Math.max(0, Math.min(currentWidth, sX + dx));
         const curCanvasY = currentStageRect
-          ? Math.max(0, Math.min(currentHeight, Math.round((moveEvt.clientY - currentStageRect.top) / currentEffZoom)))
+          ? Math.max(0, Math.min(currentHeight, Math.round((moveY - currentStageRect.top) / currentEffZoom)))
           : Math.max(0, Math.min(currentHeight, sY + dy));
 
         let newX = Math.min(sX, curCanvasX);
@@ -11807,10 +12220,52 @@ export function EditImagePage({ embedded, embeddedOnly }) {
       cropDragRef.current = null;
       window.removeEventListener('mousemove', handleWindowMouseMove);
       window.removeEventListener('mouseup', handleWindowMouseUp);
+      window.removeEventListener('touchmove', handleWindowMouseMove);
+      window.removeEventListener('touchend', handleWindowMouseUp);
     };
 
     window.addEventListener('mousemove', handleWindowMouseMove);
     window.addEventListener('mouseup', handleWindowMouseUp);
+    window.addEventListener('touchmove', handleWindowMouseMove, { passive: false });
+    window.addEventListener('touchend', handleWindowMouseUp);
+  };
+
+  const handlePerspectiveCornerMouseDown = (cornerIdx, e) => {
+    if (isPanActive || activeTool === 'hand' || isSpacePressedRef.current || isSpaceHandActive || e.button === 1) {
+      handleMouseDownViewport(e);
+      return;
+    }
+    e.stopPropagation();
+    if (e.cancelable) e.preventDefault();
+    perspectiveDragRef.current = { cornerIdx };
+
+    const handleMove = (moveEvt) => {
+      if (!perspectiveDragRef.current || !stageRef.current) return;
+      if (moveEvt.cancelable) moveEvt.preventDefault();
+      const { clientX, clientY } = getClientCoords(moveEvt);
+      const rect = stageRef.current.getBoundingClientRect();
+      const effZoom = zoomRef.current || zoom || 1;
+      const nx = Math.max(0, Math.min(currentWidth, Math.round((clientX - rect.left) / effZoom)));
+      const ny = Math.max(0, Math.min(currentHeight, Math.round((clientY - rect.top) / effZoom)));
+      setPerspectivePoints((prev) => {
+        if (!prev || prev.length !== 4) return prev;
+        const next = prev.map((pt, i) => (i === cornerIdx ? { x: nx, y: ny } : pt));
+        return next;
+      });
+    };
+
+    const handleUp = () => {
+      perspectiveDragRef.current = null;
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('mouseup', handleUp);
+      window.removeEventListener('touchmove', handleMove);
+      window.removeEventListener('touchend', handleUp);
+    };
+
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+    window.addEventListener('touchmove', handleMove, { passive: false });
+    window.addEventListener('touchend', handleUp);
   };
 
   const handleDragOver = (e) => {
@@ -11940,10 +12395,11 @@ export function EditImagePage({ embedded, embeddedOnly }) {
 
   // Dedicated Tool Overlay State Disambiguation
   const isCropTool = activeTool === 'crop' || activeTab === 'crop';
-  const isMoveTool = !isCropTool && (activeTool === 'move' || (!activeTool && (activeTab === 'move' || !activeTab)));
-  const isTextTool = !isCropTool && (TYPE_FAMILY_TOOLS.includes(activeTool) || activeTab === 'text');
-  const isPenTool = !isCropTool && PEN_FAMILY_TOOLS.includes(activeTool);
-  const isSelectionTool = !isCropTool && ['marquee-rect', 'marquee-ellipse', 'single-row-marquee', 'single-column-marquee', 'lasso', 'polygonal-lasso', 'magnetic-lasso', 'magic-wand', 'object-selection'].includes(activeTool);
+  const isPerspectiveCropTool = activeTool === 'perspective-crop' || activeTab === 'perspective-crop';
+  const isMoveTool = !isCropTool && !isPerspectiveCropTool && (activeTool === 'move' || (!activeTool && (activeTab === 'move' || !activeTab)));
+  const isTextTool = !isCropTool && !isPerspectiveCropTool && (TYPE_FAMILY_TOOLS.includes(activeTool) || activeTab === 'text');
+  const isPenTool = !isCropTool && !isPerspectiveCropTool && PEN_FAMILY_TOOLS.includes(activeTool);
+  const isSelectionTool = !isCropTool && !isPerspectiveCropTool && ['marquee-rect', 'marquee-ellipse', 'single-row-marquee', 'single-column-marquee', 'lasso', 'polygonal-lasso', 'magnetic-lasso', 'magic-wand', 'object-selection'].includes(activeTool);
 
   return (
     <ToolPageLayout embeddedOnly>
@@ -12065,6 +12521,8 @@ export function EditImagePage({ embedded, embeddedOnly }) {
             onTogglePan={() => setIsPanActive((p) => !p)}
             theme={editorTheme}
             onToggleTheme={() => setEditorTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            onSelectSidePanelTab={setSidePanelTab}
+            onToggleAssets={() => setIsAssetsOpen((p) => !p)}
             onToolSelect={handleToolSelect}
             onAddBlankLayer={handleAddBlankLayer}
             onAddTextLayer={handleAddTextLayer}
@@ -12211,8 +12669,33 @@ export function EditImagePage({ embedded, embeddedOnly }) {
               cropPreset={cropPreset}
               onSelectCropPreset={handleSelectCropPreset}
               cropBox={cropBox}
+              onCropBoxChange={setCropBox}
+              cropAngle={cropAngle}
+              onCropAngleChange={setCropAngle}
+              cropOverlayMode={cropOverlayMode}
+              onCropOverlayModeChange={setCropOverlayMode}
+              cropDeletePixels={cropDeletePixels}
+              onCropDeletePixelsChange={setCropDeletePixels}
+              cropResolution={cropResolution}
+              onCropResolutionChange={setCropResolution}
+              cropStraightenActive={cropStraightenActive}
+              onToggleCropStraighten={() => setCropStraightenActive((p) => !p)}
+              onSwapCropOrientation={handleSwapCropOrientation}
+              onClearCrop={handleClearCrop}
+              customRatioW={customRatioW}
+              customRatioH={customRatioH}
+              onCustomRatioChange={(w, h) => {
+                setCustomRatioW(w);
+                setCustomRatioH(h);
+              }}
               onApplyCrop={handleApplyCrop}
               onCancelCrop={handleCancelCrop}
+              perspectivePoints={perspectivePoints}
+              perspectiveShowGrid={perspectiveShowGrid}
+              onTogglePerspectiveGrid={() => setPerspectiveShowGrid((p) => !p)}
+              onResetPerspectiveCrop={handleResetPerspectiveCrop}
+              onApplyPerspectiveCrop={handleApplyPerspectiveCrop}
+              onCancelPerspectiveCrop={handleCancelPerspectiveCrop}
               resizeWidth={resizeWidth}
               resizeHeight={resizeHeight}
               onResizeWidthChange={handleResizeWidthChange}
@@ -12539,7 +13022,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                       Unified Layers Stack (Rendered in Natural Bottom-to-Top Order)
                       ======================================================= */}
                     {layers.map((layer, index) => {
-                      if (layer.hidden) return null;
+                      if (isLayerEffectivelyHidden(layer, layers)) return null;
                       const isSelected = selectedLayerIds.includes(layer.id) || layer.id === selectedLayerId;
                       const baseClipLayer =
                         layer.clippingMask && index > 0
@@ -13459,7 +13942,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                     {/* 1. LAYER TRANSFORM CONTROLS: Selection Frame and 8 Transform Handles (Move Tool Only) */}
                     {isMoveTool && selectedLayerIds.length > 1 && (
                       <MultiTransformOverlay
-                        layers={layers.filter((l) => selectedLayerIds.includes(l.id) && !l.locked && !l.hidden)}
+                        layers={layers.filter((l) => selectedLayerIds.includes(l.id) && !l.locked && !isLayerEffectivelyHidden(l, layers))}
                         zoom={zoom}
                         onUpdateLayers={(updatesMap, recordHistory = false) => {
                           const nextLayers = layersRef.current.map((l) => {
@@ -13497,7 +13980,7 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                           (l) =>
                             (selectedLayerIds.includes(l.id) || l.id === selectedLayerId) &&
                             !l.locked &&
-                            !l.hidden
+                            !isLayerEffectivelyHidden(l, layers)
                         )
                         .map((layer) => {
                           const isEditingThisText = editingTextLayerId === layer.id;
@@ -13834,72 +14317,90 @@ export function EditImagePage({ embedded, embeddedOnly }) {
                           top: cropBox.y,
                           width: cropBox.width,
                           height: cropBox.height,
+                          transform: cropAngle ? `rotate(${cropAngle}deg)` : 'none',
+                          transformOrigin: 'center center',
+                          cursor: cropStraightenActive ? 'crosshair' : 'move',
                           pointerEvents: 'auto',
+                          touchAction: 'none',
                         }}
                         onMouseDown={(e) => handleCropMouseDown('move', e)}
+                        onTouchStart={(e) => handleCropMouseDown('move', e)}
                       >
-                        {/* Rule-of-Thirds Grid */}
-                        <div className={styles.gridLineH1} />
-                        <div className={styles.gridLineH2} />
-                        <div className={styles.gridLineV1} />
-                        <div className={styles.gridLineV2} />
-
-                        {/* Live Crop Dimensions Badge */}
+                        {cropOverlayMode === 'thirds' && (
+                          <>
+                            <div className={styles.gridLineH1} />
+                            <div className={styles.gridLineH2} />
+                            <div className={styles.gridLineV1} />
+                            <div className={styles.gridLineV2} />
+                          </>
+                        )}
+                        {cropOverlayMode === 'grid' && (
+                          <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+                            {[20, 40, 60, 80].map((pos) => (
+                              <g key={pos}>
+                                <line x1="0" y1={pos} x2="100" y2={pos} stroke="rgba(255,255,255,0.45)" strokeWidth="0.4" />
+                                <line x1={pos} y1="0" x2={pos} y2="100" stroke="rgba(255,255,255,0.45)" strokeWidth="0.4" />
+                              </g>
+                            ))}
+                          </svg>
+                        )}
+                        {cropOverlayMode === 'diagonal' && (
+                          <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+                            <line x1="0" y1="0" x2="100" y2="100" stroke="rgba(255,255,255,0.55)" strokeWidth="0.5" />
+                            <line x1="100" y1="0" x2="0" y2="100" stroke="rgba(255,255,255,0.55)" strokeWidth="0.5" />
+                          </svg>
+                        )}
+                        <div
+                          data-crop-handle="true"
+                          data-crop-handle-pos="rotate"
+                          title="Drag to rotate crop"
+                          style={{
+                            position: 'absolute', top: -28, left: '50%', transform: 'translateX(-50%)',
+                            width: 18, height: 18, borderRadius: '50%', background: '#ffffff',
+                            border: '2px solid #7c3aed', boxShadow: '0 2px 6px rgba(0,0,0,0.45)',
+                            cursor: 'grab', display: 'flex', alignItems: 'center', justifyContent: 'center', touchAction: 'none',
+                          }}
+                          onMouseDown={(e) => handleCropMouseDown('rotate', e)}
+                          onTouchStart={(e) => handleCropMouseDown('rotate', e)}
+                        >
+                          <RotateCw size={10} color="#7c3aed" />
+                        </div>
                         <div data-crop-badge="true" className={styles.cropDimensionsBadge}>
                           {Math.round(cropBox.width)} × {Math.round(cropBox.height)} px
+                          {Math.abs(cropAngle) >= 0.1 ? ` · ${cropAngle}°` : ''}
                         </div>
-
-                        {/* Corner Handles */}
-                        <div
-                          data-crop-handle="true"
-                          data-crop-handle-pos="nw"
-                          className={`${styles.cropHandle} ${styles.handleNW}`}
-                          onMouseDown={(e) => handleCropMouseDown('nw', e)}
-                        />
-                        <div
-                          data-crop-handle="true"
-                          data-crop-handle-pos="ne"
-                          className={`${styles.cropHandle} ${styles.handleNE}`}
-                          onMouseDown={(e) => handleCropMouseDown('ne', e)}
-                        />
-                        <div
-                          data-crop-handle="true"
-                          data-crop-handle-pos="se"
-                          className={`${styles.cropHandle} ${styles.handleSE}`}
-                          onMouseDown={(e) => handleCropMouseDown('se', e)}
-                        />
-                        <div
-                          data-crop-handle="true"
-                          data-crop-handle-pos="sw"
-                          className={`${styles.cropHandle} ${styles.handleSW}`}
-                          onMouseDown={(e) => handleCropMouseDown('sw', e)}
-                        />
-
-                        {/* Edge Handles */}
-                        <div
-                          data-crop-handle="true"
-                          data-crop-handle-pos="n"
-                          className={`${styles.edgeHandle} ${styles.edgeN}`}
-                          onMouseDown={(e) => handleCropMouseDown('n', e)}
-                        />
-                        <div
-                          data-crop-handle="true"
-                          data-crop-handle-pos="s"
-                          className={`${styles.edgeHandle} ${styles.edgeS}`}
-                          onMouseDown={(e) => handleCropMouseDown('s', e)}
-                        />
-                        <div
-                          data-crop-handle="true"
-                          data-crop-handle-pos="w"
-                          className={`${styles.edgeHandle} ${styles.edgeW}`}
-                          onMouseDown={(e) => handleCropMouseDown('w', e)}
-                        />
-                        <div
-                          data-crop-handle="true"
-                          data-crop-handle-pos="e"
-                          className={`${styles.edgeHandle} ${styles.edgeE}`}
-                          onMouseDown={(e) => handleCropMouseDown('e', e)}
-                        />
+                        <div data-crop-handle="true" data-crop-handle-pos="nw" className={`${styles.cropHandle} ${styles.handleNW}`} onMouseDown={(e) => handleCropMouseDown('nw', e)} onTouchStart={(e) => handleCropMouseDown('nw', e)} />
+                        <div data-crop-handle="true" data-crop-handle-pos="ne" className={`${styles.cropHandle} ${styles.handleNE}`} onMouseDown={(e) => handleCropMouseDown('ne', e)} onTouchStart={(e) => handleCropMouseDown('ne', e)} />
+                        <div data-crop-handle="true" data-crop-handle-pos="se" className={`${styles.cropHandle} ${styles.handleSE}`} onMouseDown={(e) => handleCropMouseDown('se', e)} onTouchStart={(e) => handleCropMouseDown('se', e)} />
+                        <div data-crop-handle="true" data-crop-handle-pos="sw" className={`${styles.cropHandle} ${styles.handleSW}`} onMouseDown={(e) => handleCropMouseDown('sw', e)} onTouchStart={(e) => handleCropMouseDown('sw', e)} />
+                        <div data-crop-handle="true" data-crop-handle-pos="n" className={`${styles.edgeHandle} ${styles.edgeN}`} onMouseDown={(e) => handleCropMouseDown('n', e)} onTouchStart={(e) => handleCropMouseDown('n', e)} />
+                        <div data-crop-handle="true" data-crop-handle-pos="s" className={`${styles.edgeHandle} ${styles.edgeS}`} onMouseDown={(e) => handleCropMouseDown('s', e)} onTouchStart={(e) => handleCropMouseDown('s', e)} />
+                        <div data-crop-handle="true" data-crop-handle-pos="w" className={`${styles.edgeHandle} ${styles.edgeW}`} onMouseDown={(e) => handleCropMouseDown('w', e)} onTouchStart={(e) => handleCropMouseDown('w', e)} />
+                        <div data-crop-handle="true" data-crop-handle-pos="e" className={`${styles.edgeHandle} ${styles.edgeE}`} onMouseDown={(e) => handleCropMouseDown('e', e)} onTouchStart={(e) => handleCropMouseDown('e', e)} />
+                      </div>
+                    )}
+                    {isCropTool && straightenLine && (
+                      <svg width={currentWidth} height={currentHeight} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 95 }}>
+                        <line x1={straightenLine.x1} y1={straightenLine.y1} x2={straightenLine.x2} y2={straightenLine.y2} stroke="#38bdf8" strokeWidth={2 / Math.max(0.25, zoom)} strokeDasharray="4 3" />
+                      </svg>
+                    )}
+                    {isPerspectiveCropTool && perspectivePoints && perspectivePoints.length === 4 && (
+                      <div data-testid="perspective-crop-overlay" style={{ position: 'absolute', inset: 0, pointerEvents: 'auto', zIndex: 95, touchAction: 'none' }}>
+                        <svg width={currentWidth} height={currentHeight} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'visible' }}>
+                          <polygon points={perspectivePoints.map((pt) => `${pt.x},${pt.y}`).join(' ')} fill="rgba(56, 189, 248, 0.08)" stroke="#38bdf8" strokeWidth={2 / Math.max(0.25, zoom)} />
+                          {perspectiveShowGrid && [0.25, 0.5, 0.75].map((t) => {
+                            const [tl, tr, br, bl] = perspectivePoints;
+                            return (
+                              <g key={t}>
+                                <line x1={tl.x + (tr.x - tl.x) * t} y1={tl.y + (tr.y - tl.y) * t} x2={bl.x + (br.x - bl.x) * t} y2={bl.y + (br.y - bl.y) * t} stroke="rgba(56, 189, 248, 0.55)" strokeWidth={1 / Math.max(0.25, zoom)} />
+                                <line x1={tl.x + (bl.x - tl.x) * t} y1={tl.y + (bl.y - tl.y) * t} x2={tr.x + (br.x - tr.x) * t} y2={tr.y + (br.y - tr.y) * t} stroke="rgba(56, 189, 248, 0.55)" strokeWidth={1 / Math.max(0.25, zoom)} />
+                              </g>
+                            );
+                          })}
+                        </svg>
+                        {perspectivePoints.map((pt, idx) => (
+                          <div key={idx} data-testid={`perspective-corner-${idx}`} style={{ position: 'absolute', left: pt.x, top: pt.y, width: 14 / Math.max(0.4, zoom), height: 14 / Math.max(0.4, zoom), minWidth: 12, minHeight: 12, transform: 'translate(-50%, -50%)', background: '#ffffff', border: '2px solid #0284c7', borderRadius: 2, boxShadow: '0 1px 5px rgba(0,0,0,0.45)', cursor: 'grab', touchAction: 'none' }} onMouseDown={(e) => handlePerspectiveCornerMouseDown(idx, e)} onTouchStart={(e) => handlePerspectiveCornerMouseDown(idx, e)} />
+                        ))}
                       </div>
                     )}
 
@@ -14242,8 +14743,30 @@ export function EditImagePage({ embedded, embeddedOnly }) {
               cropPreset={cropPreset}
               onSelectCropPreset={handleSelectCropPreset}
               cropBox={cropBox}
+              onCropBoxChange={setCropBox}
+              cropAngle={cropAngle}
+              onCropAngleChange={setCropAngle}
+              cropOverlayMode={cropOverlayMode}
+              onCropOverlayModeChange={setCropOverlayMode}
+              cropDeletePixels={cropDeletePixels}
+              onCropDeletePixelsChange={setCropDeletePixels}
+              cropResolution={cropResolution}
+              onCropResolutionChange={setCropResolution}
+              cropStraightenActive={cropStraightenActive}
+              onToggleCropStraighten={() => setCropStraightenActive((p) => !p)}
+              onSwapCropOrientation={handleSwapCropOrientation}
+              onClearCrop={handleClearCrop}
+              customRatioW={customRatioW}
+              customRatioH={customRatioH}
+              onCustomRatioChange={(w, h) => { setCustomRatioW(w); setCustomRatioH(h); }}
               onApplyCrop={handleApplyCrop}
               onCancelCrop={handleCancelCrop}
+              perspectivePoints={perspectivePoints}
+              perspectiveShowGrid={perspectiveShowGrid}
+              onTogglePerspectiveGrid={() => setPerspectiveShowGrid((p) => !p)}
+              onResetPerspectiveCrop={handleResetPerspectiveCrop}
+              onApplyPerspectiveCrop={handleApplyPerspectiveCrop}
+              onCancelPerspectiveCrop={handleCancelPerspectiveCrop}
               rotateAngle={rotateAngle}
               flipH={flipH}
               flipV={flipV}
